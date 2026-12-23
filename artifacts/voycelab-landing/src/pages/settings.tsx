@@ -428,7 +428,7 @@ export default function Settings() {
 
   return (
     <div className="vl-page-shell relative flex-1 overflow-hidden px-4 pb-24 pt-16 sm:px-6 lg:px-10">
-      <div className="mx-auto w-full max-w-[1540px]">
+      <div className="mx-auto w-full max-w-[1080px]">
         {/* Back link */}
         <Link
           href="/assistants"
@@ -443,7 +443,7 @@ export default function Settings() {
           Your account
         </h1>
         <p className="mt-3 max-w-140 text-[15px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-          Manage your personal profile, credentials, organization details, and access our administrative panel.
+          Your profile, workspace and plan. Everything in its place.
         </p>
 
         {auth.user.isAdmin && (
@@ -486,8 +486,8 @@ export default function Settings() {
         {settingsTab === "admin" && auth.user.isAdmin ? (
           <AdminConsole token={localStorage.getItem("voycelab_token")} />
         ) : (
-          <div className="mt-10 grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">
-              <Section icon={<CreditCard className="h-5 w-5" />} title="Subscription & Billing" description="Manage plans, renewals and subscriptions.">
+          <div className="mt-10 grid items-start gap-6 md:grid-cols-2">
+              <Section icon={<CreditCard className="h-5 w-5" />} title="Your plan" description="Manage plans, renewals and subscriptions.">
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
                   <div>
                     <p className="text-[18px] font-bold leading-tight" style={{ color: "var(--color-vl-ink)" }}>
@@ -610,7 +610,7 @@ export default function Settings() {
                 </form>
               </Section>
 
-              <Section icon={<Lock className="h-5 w-5" />} title="Security Credentials" description="Update your access password.">
+              <Section icon={<Lock className="h-5 w-5" />} title="Password & security" description="Update your access password.">
                 <form onSubmit={handlePasswordChange} className="grid gap-4">
                   <Field label="Current Password">
                     <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="vl-compact-input shadow-sm" autoComplete="current-password" placeholder="••••••••" />
@@ -633,7 +633,7 @@ export default function Settings() {
               </Section>
 
             {clerkBillingEnabled && (
-              <Section icon={<Building2 className="h-5 w-5" />} title="Workspaces & Organizations" description="Manage sharing and collaborative workspaces.">
+              <Section icon={<Building2 className="h-5 w-5" />} title="Your workspace" description="Manage sharing and collaborative workspaces.">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                   <SignedIn>
                     <div className="flex flex-wrap items-center gap-4">
@@ -664,295 +664,15 @@ export default function Settings() {
   );
 }
 
-function Section({
-  icon,
-  title,
-  description,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="vl-panel group flex aspect-square min-h-[210px] flex-col justify-between overflow-hidden rounded-[28px] border p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
-        style={{ borderColor: "var(--vl-line)" }}
-      >
-        <PremiumSettingsArt title={title} />
-
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-            Settings
-          </p>
-          <h2 className="mt-2 text-[19px] font-bold leading-tight" style={{ color: "var(--color-vl-ink)" }}>
-            {title}
-          </h2>
-          {description && (
-            <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-              {description}
-            </p>
-          )}
-        </div>
-
-        <span className="text-[11.5px] font-bold" style={{ color: "var(--color-vl-coral-deep)" }}>
-          Open
-        </span>
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-80 flex items-center justify-center px-4 py-8">
-          <button
-            type="button"
-            aria-label={`Close ${title}`}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setOpen(false)}
-          />
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="relative flex max-h-[88vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[28px] border bg-white shadow-2xl"
-            style={{ borderColor: "var(--vl-line)" }}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b p-6" style={{ borderColor: "var(--vl-line)" }}>
-              <div className="flex min-w-0 items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-orange-100 shadow-sm" style={{ background: "var(--color-vl-coral-tint)", color: "var(--color-vl-coral-deep)" }}>
-                  {icon}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-                    Account settings
-                  </p>
-                  <h2 className="mt-1 text-[28px] font-bold leading-tight" style={{ color: "var(--color-vl-ink)" }}>
-                    {title}
-                  </h2>
-                  {description && (
-                    <p className="mt-1 max-w-140 text-[13px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-                      {description}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border bg-white/80 text-vl-ink-muted transition hover:bg-white hover:text-vl-ink"
-                style={{ borderColor: "var(--vl-line)" }}
-                onClick={() => setOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="vl-scroll overflow-y-auto p-6">
-              {children}
-            </div>
-          </section>
-        </div>
-      )}
-    </>
-  );
-}
-
-function PremiumSettingsArt({ title }: { title: string }) {
-  const palette = getSettingsArtPalette(title);
-  const bars = title.includes("Usage")
-    ? [34, 54, 42, 76, 62, 88]
-    : title.includes("Launch")
-      ? [76, 76, 76, 52, 76, 52]
-      : title.includes("Security")
-        ? [44, 68, 84, 68, 44, 28]
-        : [52, 68, 46, 82, 58, 72];
-
-  return (
-    <div
-      className="relative h-[96px] w-full overflow-hidden rounded-[22px] border shadow-inner"
-      style={{
-        borderColor: palette.border,
-        background: `linear-gradient(135deg, ${palette.start}, ${palette.mid} 48%, ${palette.end})`,
-      }}
-    >
-      <div
-        className="absolute -right-8 -top-12 h-32 w-32 rounded-[36%] blur-2xl"
-        style={{ background: palette.glow }}
-      />
-      <div
-        className="absolute -bottom-12 -left-10 h-32 w-32 rounded-[40%] blur-2xl"
-        style={{ background: palette.soft }}
-      />
-      <div className="absolute inset-x-4 bottom-4 flex h-14 items-end gap-1.5">
-        {bars.map((height, index) => (
-          <span
-            key={`${title}-${index}`}
-            className="w-full rounded-md shadow-sm"
-            style={{
-              height: `${height}%`,
-              background: index % 2 === 0 ? palette.line : palette.lineAlt,
-              opacity: 0.88,
-            }}
-          />
-        ))}
-      </div>
-      <div
-        className="absolute left-4 top-4 grid h-12 w-12 place-items-center rounded-[18px] border shadow-lg backdrop-blur"
-        style={{ borderColor: "rgba(255,255,255,0.55)", background: "rgba(255,255,255,0.42)" }}
-      >
-        {title.includes("Billing") && <BillingGlyph color={palette.ink} />}
-        {title.includes("Launch") && <LaunchGlyph color={palette.ink} />}
-        {title.includes("Usage") && <UsageGlyph color={palette.ink} />}
-        {title.includes("Profile") && <ProfileGlyph color={palette.ink} />}
-        {title.includes("Security") && <SecurityGlyph color={palette.ink} />}
-        {title.includes("Workspaces") && <WorkspaceGlyph color={palette.ink} />}
-      </div>
-      <div
-        className="absolute right-4 top-4 h-3 w-12 rounded-md"
-        style={{ background: palette.line, opacity: 0.75 }}
-      />
-      <div
-        className="absolute right-4 top-9 h-3 w-8 rounded-md"
-        style={{ background: palette.lineAlt, opacity: 0.65 }}
-      />
-    </div>
-  );
-}
-
-function getSettingsArtPalette(title: string) {
-  if (title.includes("Billing")) {
-    return {
-      start: "rgba(255,122,77,0.20)",
-      mid: "rgba(255,185,90,0.22)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(255,122,77,0.45)",
-      soft: "rgba(255,185,90,0.32)",
-      line: "rgba(255,122,77,0.72)",
-      lineAlt: "var(--color-vl-ink-soft)",
-      border: "rgba(255,122,77,0.18)",
-      ink: "#8F2F1D",
-    };
-  }
-  if (title.includes("Launch")) {
-    return {
-      start: "rgba(207,225,255,0.22)",
-      mid: "rgba(79,184,255,0.20)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(207,225,255,0.42)",
-      soft: "rgba(79,184,255,0.34)",
-      line: "rgba(207,225,255,0.74)",
-      lineAlt: "rgba(79,184,255,0.78)",
-      border: "rgba(207,225,255,0.18)",
-      ink: "#332B93",
-    };
-  }
-  if (title.includes("Usage")) {
-    return {
-      start: "rgba(47,158,100,0.20)",
-      mid: "rgba(79,184,255,0.18)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(47,158,100,0.40)",
-      soft: "rgba(79,184,255,0.32)",
-      line: "rgba(47,158,100,0.78)",
-      lineAlt: "var(--color-vl-ink-soft)",
-      border: "rgba(47,158,100,0.18)",
-      ink: "#17633B",
-    };
-  }
-  if (title.includes("Security")) {
-    return {
-      start: "var(--vl-line)",
-      mid: "rgba(207,225,255,0.18)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "var(--vl-line-strong)",
-      soft: "rgba(207,225,255,0.32)",
-      line: "var(--color-vl-ink-soft)",
-      lineAlt: "rgba(207,225,255,0.74)",
-      border: "var(--vl-line)",
-      ink: "var(--color-vl-ink)",
-    };
-  }
-  if (title.includes("Workspaces")) {
-    return {
-      start: "rgba(255,122,77,0.16)",
-      mid: "rgba(207,225,255,0.18)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(207,225,255,0.34)",
-      soft: "rgba(255,122,77,0.30)",
-      line: "rgba(207,225,255,0.74)",
-      lineAlt: "rgba(255,122,77,0.70)",
-      border: "rgba(207,225,255,0.16)",
-      ink: "#3C2FA6",
-    };
-  }
-  return {
-    start: "rgba(79,184,255,0.18)",
-    mid: "rgba(255,122,77,0.16)",
-    end: "rgba(244,243,240,0.06)",
-    glow: "rgba(79,184,255,0.34)",
-    soft: "rgba(255,122,77,0.30)",
-    line: "rgba(79,184,255,0.74)",
-    lineAlt: "rgba(255,122,77,0.70)",
-    border: "rgba(79,184,255,0.16)",
-    ink: "#135D82",
-  };
-}
-
-function BillingGlyph({ color }: { color: string }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <rect x="5" y="7" width="20" height="16" rx="5" fill="none" stroke={color} strokeWidth="2.2" />
-      <path d="M8 12h14M10 18h5" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M19 18h3" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function LaunchGlyph({ color }: { color: string }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M15 4l8 4v7c0 5.2-3.4 8.7-8 11-4.6-2.3-8-5.8-8-11V8l8-4z" fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M11 15l2.7 2.7L20 11.5" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function UsageGlyph({ color }: { color: string }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M6 21V9M12 21V5M18 21v-8M24 21V7" stroke={color} strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M5 24h20" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ProfileGlyph({ color }: { color: string }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M15 15.5a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" fill="none" stroke={color} strokeWidth="2.2" />
-      <path d="M6.5 25c1.4-4.5 4.4-6.8 8.5-6.8s7.1 2.3 8.5 6.8" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function SecurityGlyph({ color }: { color: string }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <rect x="7" y="13" width="16" height="11" rx="4" fill="none" stroke={color} strokeWidth="2.2" />
-      <path d="M10.5 13V10a4.5 4.5 0 0 1 9 0v3" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M15 17.5v3" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function WorkspaceGlyph({ color }: { color: string }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M6 24V9l8-4 8 4v15" fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M11 24v-7h8v7M10 12h2M18 12h2" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+function Section({ icon, title, description, children }: { icon: ReactNode; title: string; description?: string; children: ReactNode }) {
+  return <details className="vl-panel p-6">
+    <summary className="flex min-h-16 items-center gap-4">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-vl-coral-tint text-vl-coral">{icon}</span>
+      <span className="min-w-0 flex-1"><span className="block text-[17px] font-medium">{title}</span>{description && <span className="mt-1 block text-[12px] leading-5 text-vl-ink-muted">{description}</span>}</span>
+      <span className="text-vl-ink-muted" aria-hidden="true">+</span>
+    </summary>
+    <div className="mt-5 border-t pt-5" style={{ borderColor: "var(--vl-line)" }}>{children}</div>
+  </details>;
 }
 
 function AdminPanel({
@@ -1213,10 +933,9 @@ function AdminConsole({ token }: { token: string | null }) {
       <button
         type="button"
         onClick={() => setControlCenterOpen(true)}
-        className="vl-panel group flex aspect-square min-h-[210px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
+        className="vl-panel group flex min-h-[150px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
         style={{ borderColor: "var(--vl-line)" }}
       >
-        <PremiumSettingsArt title="Platform Control Center" />
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
             Admin console
@@ -1237,10 +956,9 @@ function AdminConsole({ token }: { token: string | null }) {
       <button
         type="button"
         onClick={() => setDiagnosticsOpen(true)}
-        className="vl-panel group flex aspect-square min-h-[210px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
+        className="vl-panel group flex min-h-[150px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
         style={{ borderColor: "var(--vl-line)" }}
       >
-        <PremiumSettingsArt title="System Diagnostics" />
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
             System health
@@ -1261,10 +979,9 @@ function AdminConsole({ token }: { token: string | null }) {
       <button
         type="button"
         onClick={() => setEnginesOpen(true)}
-        className="vl-panel group flex aspect-square min-h-[210px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
+        className="vl-panel group flex min-h-[150px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
         style={{ borderColor: "var(--vl-line)" }}
       >
-        <PremiumSettingsArt title="Voice Pipelines" />
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
             Pipelines
@@ -1285,10 +1002,9 @@ function AdminConsole({ token }: { token: string | null }) {
       <button
         type="button"
         onClick={() => setRolesOpen(true)}
-        className="vl-panel group flex aspect-square min-h-[210px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
+        className="vl-panel group flex min-h-[150px] flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg bg-white"
         style={{ borderColor: "var(--vl-line)" }}
       >
-        <PremiumSettingsArt title="Workspace Roles" />
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
             Access policy

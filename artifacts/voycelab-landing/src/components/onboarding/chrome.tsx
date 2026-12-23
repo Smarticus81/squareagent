@@ -53,7 +53,7 @@ export function OnboardingChrome({
         />
       </div>
 
-      <header className="fixed inset-x-0 top-[3px] z-40">
+      <header className="vl-glass fixed inset-x-0 top-[3px] z-40">
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <motion.button
@@ -69,8 +69,8 @@ export function OnboardingChrome({
               transition={{ duration: 0.2 }}
               className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors"
               style={{
-                color: "rgba(244,243,240,0.06)",
-                border: "1px solid rgba(255, 255, 255, 0.16)",
+                color: "var(--color-vl-ink)",
+                border: "1px solid var(--vl-line)",
                 background: "rgba(255, 255, 255, 0.08)",
                 backdropFilter: "blur(12px)",
               }}

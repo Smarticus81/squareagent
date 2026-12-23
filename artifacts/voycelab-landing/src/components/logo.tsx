@@ -61,11 +61,11 @@ export function Wordmark({ className }: { className?: string }) {
         className="block h-3.5 w-3.5 rounded-full"
         style={{
           background:
-            "radial-gradient(circle at 34% 30%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.4) 25%, transparent 50%), radial-gradient(circle, #E9E7E2 0%, #8c8a85 100%)",
-          boxShadow: "0 0 12px rgba(233,231,226,0.35)",
+            "radial-gradient(circle at 34% 30%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.3) 25%, transparent 50%), radial-gradient(circle, #B5C8A9 0%, #789574 100%)",
+          boxShadow: "0 0 12px rgba(159,185,145,0.3)",
         }}
       />
-      <span className="text-[14px] font-medium tracking-tight" style={{ color: "var(--color-vl-ink)" }}>VoyceLab</span>
+      <span className="text-[17px] font-medium tracking-[-.05em]" style={{ color: "var(--color-vl-ink)" }}>VoyceLab</span>
     </span>
   );
 }

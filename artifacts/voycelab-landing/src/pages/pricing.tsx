@@ -185,6 +185,7 @@ export default function Pricing() {
       setSelectedCheckout({ planId: plan.id, cadence: cadenceOverride });
       const checkout = document.getElementById("clerk-checkout");
       checkout?.scrollIntoView({ behavior: "smooth", block: "start" });
+      requestAnimationFrame(() => document.getElementById("clerk-checkout")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       return;
     }
 
@@ -247,10 +248,10 @@ export default function Pricing() {
       <div className="w-full max-w-295 mx-auto px-4 sm:px-6 lg:px-10">
         <p className="vl-eyebrow">Pricing</p>
         <h1 className="vl-display text-[40px] md:text-[56px] mt-3 max-w-3xl" style={{ color: "var(--color-vl-ink)" }}>
-          The cost of giving your venue a voice.
+          A little ease. A clear plan.
         </h1>
         <p className="mt-4 text-[15px] max-w-2xl leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-          One platform. Every voice engine your team needs. Pricing scales with how many venues you run and how many assistants you put on the floor — not with how many features you can use.
+          Choose the space your team needs. Start with a free trial, then grow at your own pace.
         </p>
 
         {/* Cadence toggle */}
@@ -267,7 +268,28 @@ export default function Pricing() {
           </div>
         )}
 
-        {clerkBillingEnabled && (
+
+        {/* Plan grid */}
+        {loading ? (
+          <div className="mt-12 vl-panel p-12 flex items-center justify-center gap-3">
+            <Loader2 className="w-5 h-5 animate-spin" style={{ color: "var(--color-vl-coral)" }} />
+            <span className="text-[14px]" style={{ color: "var(--color-vl-ink-muted)" }}>Loading plans…</span>
+          </div>
+        ) : (
+          <div className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-md mx-auto lg:max-w-none lg:mx-0">
+            {plans.map((p) => (
+              <PlanCard
+                key={p.id}
+                plan={p}
+                cadence={cadence}
+                onSelect={() => handleSelect(p)}
+                loading={checkoutLoading === p.id}
+              />
+            ))}
+          </div>
+        )}
+
+        {clerkBillingEnabled && selectedCheckout && (
           <section id="clerk-checkout" className="mt-10 vl-panel p-5 md:p-7">
             <div className="mb-5 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
               <div>
@@ -354,78 +376,8 @@ export default function Pricing() {
           </section>
         )}
 
-        {/* Plan grid */}
-        {loading ? (
-          <div className="mt-12 vl-panel p-12 flex items-center justify-center gap-3">
-            <Loader2 className="w-5 h-5 animate-spin" style={{ color: "var(--color-vl-coral)" }} />
-            <span className="text-[14px]" style={{ color: "var(--color-vl-ink-muted)" }}>Loading plans…</span>
-          </div>
-        ) : (
-          <div className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-md mx-auto lg:max-w-none lg:mx-0">
-            {plans.map((p) => (
-              <PlanCard
-                key={p.id}
-                plan={p}
-                cadence={cadence}
-                onSelect={() => handleSelect(p)}
-                loading={checkoutLoading === p.id}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Voice engine cost transparency */}
-        <section className="mt-20">
-          <p className="vl-eyebrow">What you actually pay for</p>
-          <h2 className="vl-display text-[28px] md:text-[36px] mt-3 max-w-2xl" style={{ color: "var(--color-vl-ink)" }}>
-            Your bill = platform + minutes spoken.
-          </h2>
-          <div className="mt-6 grid sm:grid-cols-2 gap-4">
-            <Tile
-              kicker="Platform fee"
-              title="Predictable monthly base"
-              body="Covers every venue, every assistant, every connected service, and every capability in your tier. No per-command charges, no per-action charges. You can rebuild your assistants every week and your bill doesn't move."
-            />
-            <Tile
-              kicker="Voice minutes"
-              title="Only what your team speaks"
-              body="A minute is counted only when your assistant is actively in a session - listening, replying, or running a command. Idle screens and dashboard work cost nothing."
-            />
-            <Tile
-              kicker="Overages"
-              title="Soft cap, never a hard stop"
-              body="If you blow through your included minutes, your assistants keep working. Overage rate drops as you climb tiers — Business pays $0.10/min, Pro pays $0.15/min."
-            />
-            <Tile
-              kicker="No surprises"
-              title="Expressive voice on every plan"
-              body="Every assistant uses GPT-Live 1 for natural, expressive conversations. Choose the voice and speaking pace that fit your team, with the same voice-minute pricing across your assistants."
-            />
-          </div>
-        </section>
-
-        {/* ROI band */}
-        <section className="mt-20 vl-panel vl-edge-coral p-8 md:p-10">
-          <div className="grid md:grid-cols-[1fr_auto] gap-6 items-end">
-            <div>
-              <p className="vl-eyebrow">The math</p>
-              <h2 className="vl-display text-[28px] md:text-[34px] mt-3" style={{ color: "var(--color-vl-ink)" }}>
-
-                If your manager saves 4 hours a week, you've already paid for Pro.
-              </h2>
-              <p className="mt-3 text-[14px] max-w-xl leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-                Bar managers earn $20-$35 an hour. Four hours a week of saved POS lookups, inventory counts, and report-pulling is $320-$560 of value. Pro is $149.
-              </p>
-            </div>
-            <Link
-              href={auth?.user ? "/assistants/new" : "/signup"}
-              className="vl-btn-primary inline-flex items-center gap-2 text-[14px] px-6 py-3"
-            >
-              <Sparkles className="w-4 h-4" />
-              Start your trial
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
+        <section className="mt-16 border-y py-8" style={{ borderColor: "var(--vl-line)" }}>
+          <div className="grid gap-6 md:grid-cols-2"><div><p className="vl-eyebrow">A clear view of your usage</p><h2 className="mt-3 text-[24px] font-normal tracking-tight">Conversation time, included.</h2></div><div className="space-y-3 text-[13px] leading-6 text-vl-ink-muted"><p>Minutes count while your assistant is in an active session: listening, replying or working. Dashboard time and a disconnected assistant use no voice minutes.</p><p>Extra minutes use your plan’s rate, up to a monthly cap of 1.5 times your included minutes. Track usage from Account and upgrade before reaching the cap.</p></div></div>
         </section>
 
         {/* FAQ */}
@@ -441,7 +393,7 @@ export default function Pricing() {
             />
             <Faq
               q="What happens if my POS goes down?"
-              a="Your assistant gracefully falls back to the push-to-talk surface and cached menu. Voice keeps working; only writes to Square wait until it's back."
+              a="Reconnect Square from Connections. Your assistant shows the connection issue so your team can return to the POS while service is restored."
             />
             <Faq
               q="Is the trial really 14 days, no card?"
@@ -507,13 +459,13 @@ function PlanCard({
 
   return (
     <article
-      className="vl-panel flex flex-col overflow-hidden p-4"
+      className="vl-panel flex flex-col overflow-hidden p-7"
       style={{
-        borderColor: plan.highlighted ? "rgba(207,225,255,0.6)" : undefined,
-        boxShadow: plan.highlighted ? "0 0 0 1px rgba(207,225,255,0.4)" : undefined,
+        borderColor: plan.highlighted ? "#9FB494" : undefined,
+        boxShadow: plan.highlighted ? "0 0 0 1px #9FB494" : undefined,
       }}
     >
-      <PlanArt plan={plan} />
+
       <div className="mt-5 flex items-baseline justify-between gap-3">
         <h3 className="text-[19px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>
           {plan.name}
@@ -580,11 +532,11 @@ function PlanCard({
             <span style={{ fontWeight: b.emphasis ? 600 : 400 }}>{b.text}</span>
           </li>
         ))}
-        {!isContact && plan.includedVoiceMinutes > 0 && (
+        {!isContact && !isFree && plan.includedVoiceMinutes > 0 && (
           <li className="flex items-start gap-2 text-[12px]" style={{ color: "var(--color-vl-ink-muted)" }}>
             <span className="w-3.5" aria-hidden />
             <span>
-              Overage at ${plan.overagePerMinuteUsd.toFixed(2)} / extra minute. {plan.allowedPipelines.length} voice engine{plan.allowedPipelines.length === 1 ? "" : "s"} unlocked.
+              Overage at ${plan.overagePerMinuteUsd.toFixed(2)} / extra minute. Native voice styles included with your plan.
             </span>
           </li>
         )}
@@ -607,97 +559,10 @@ function PlanCard({
   );
 }
 
-function PlanArt({ plan }: { plan: PlanResponse }) {
-  const highlighted = plan.highlighted;
-  const isTrial = plan.id === "trial";
-  const bars = highlighted ? [50, 76, 60, 92, 70, 84] : isTrial ? [34, 48, 40, 62, 46, 56] : [42, 64, 52, 78, 58, 72];
-  const palette = highlighted
-    ? {
-        start: "rgba(207,225,255,0.24)",
-        mid: "rgba(79,184,255,0.18)",
-        glow: "rgba(207,225,255,0.42)",
-        soft: "rgba(79,184,255,0.30)",
-        line: "rgba(207,225,255,0.78)",
-        lineAlt: "rgba(79,184,255,0.72)",
-        border: "rgba(207,225,255,0.22)",
-        ink: "#332B93",
-      }
-    : isTrial
-      ? {
-          start: "rgba(47,158,100,0.18)",
-          mid: "rgba(244,243,240,0.06)",
-          glow: "rgba(47,158,100,0.34)",
-          soft: "rgba(255,185,90,0.26)",
-          line: "rgba(47,158,100,0.70)",
-          lineAlt: "var(--color-vl-ink-muted)",
-          border: "rgba(47,158,100,0.16)",
-          ink: "#17633B",
-        }
-      : {
-          start: "rgba(255,122,77,0.18)",
-          mid: "rgba(255,185,90,0.16)",
-          glow: "rgba(255,122,77,0.34)",
-          soft: "rgba(255,185,90,0.26)",
-          line: "rgba(255,122,77,0.72)",
-          lineAlt: "var(--color-vl-ink-soft)",
-          border: "rgba(255,122,77,0.16)",
-          ink: "#8F2F1D",
-        };
-
-  return (
-    <div
-      className="relative h-[104px] overflow-hidden rounded-[22px] border shadow-inner"
-      style={{
-        borderColor: palette.border,
-        background: `linear-gradient(135deg, ${palette.start}, ${palette.mid} 54%, rgba(244,243,240,0.06))`,
-      }}
-    >
-      <div className="absolute -right-8 -top-12 h-32 w-32 rounded-[36%] blur-2xl" style={{ background: palette.glow }} />
-      <div className="absolute -bottom-12 -left-10 h-32 w-32 rounded-[40%] blur-2xl" style={{ background: palette.soft }} />
-      <div className="absolute inset-x-4 bottom-4 flex h-14 items-end gap-1.5">
-        {bars.map((height, index) => (
-          <span
-            key={`${plan.id}-${index}`}
-            className="w-full rounded-md shadow-sm"
-            style={{
-              height: `${height}%`,
-              background: index % 2 === 0 ? palette.line : palette.lineAlt,
-              opacity: 0.86,
-            }}
-          />
-        ))}
-      </div>
-      <div
-        className="absolute left-4 top-4 grid h-12 w-12 place-items-center rounded-[18px] border shadow-lg backdrop-blur"
-        style={{ borderColor: "rgba(255,255,255,0.55)", background: "rgba(255,255,255,0.44)", color: palette.ink }}
-      >
-        <Check className="h-5 w-5" />
-      </div>
-      <div className="absolute right-4 top-4 h-3 w-12 rounded-md" style={{ background: palette.line, opacity: 0.75 }} />
-      <div className="absolute right-4 top-9 h-3 w-8 rounded-md" style={{ background: palette.lineAlt, opacity: 0.65 }} />
-    </div>
-  );
-}
-
-function Tile({ kicker, title, body }: { kicker: string; title: string; body: string }) {
-  return (
-    <div className="vl-panel p-6">
-      <p className="vl-eyebrow">{kicker}</p>
-      <p className="text-[16px] font-semibold mt-2" style={{ color: "var(--color-vl-ink)" }}>
-        {title}
-      </p>
-      <p className="text-[13px] mt-2 leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-        {body}
-      </p>
-    </div>
-  );
-}
 
 function Faq({ q, a }: { q: string; a: string }) {
-  return (
-    <div className="vl-panel p-6">
-      <p className="text-[14px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>{q}</p>
-      <p className="text-[13px] mt-2 leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>{a}</p>
-    </div>
-  );
+  return <details className="border-b py-5" style={{ borderColor: "var(--vl-line)" }}>
+    <summary className="flex min-h-6 items-center justify-between gap-4 text-[14px] font-medium">{q}<span aria-hidden="true" className="text-vl-ink-muted">+</span></summary>
+    <p className="mt-3 max-w-2xl text-[13px] leading-6 text-vl-ink-muted">{a}</p>
+  </details>;
 }

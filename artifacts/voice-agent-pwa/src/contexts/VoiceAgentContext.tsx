@@ -1,4 +1,4 @@
-import { LiveProtocol, LiveCaptions } from "@workspace/voicelab-client/live-protocol";
+import { LiveProtocol, RealtimeProtocol, LiveCaptions } from "@workspace/voicelab-client/live-protocol";
 import { createLiveOffer, observeLivePlayback, closeLiveChannel } from "@workspace/voicelab-client/live-browser";
 /**
  * Voice Agent Context — WebRTC direct connection to OpenAI Realtime API
@@ -273,7 +273,8 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
-  const liveProtocolRef = useRef<LiveProtocol | null>(null);
+  const liveProtocolRef = useRef<LiveProtocol | RealtimeProtocol | null>(null);
+  const nativeToolQueueRef = useRef<Promise<void>>(Promise.resolve());
   const liveCaptionsRef = useRef(new LiveCaptions());
   const stopLivePlaybackRef = useRef<(() => void) | null>(null);
   const sendLive = (raw: string) => { try { liveProtocolRef.current?.send(JSON.parse(raw)); } catch {} };
@@ -327,7 +328,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
   const wsMicStreamRef = useRef<MediaStream | null>(null);
   const wsInputCtxRef = useRef<AudioContext | null>(null);
   const wsInputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const wsInputProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const wsInputProcessorRef = useRef<ScriptProcessorNode | AudioWorkletNode | null>(null);
   const wsOutputCtxRef = useRef<AudioContext | null>(null);
   const wsOutputDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const wsPlaybackTimeRef = useRef(0);
@@ -852,7 +853,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         // half-duplex the mic is gated during playback, so a speech_started while
         // "speaking" can only be residual echo — ignore it rather than self-cut.
         if (fullDuplexRef.current && agentStateRef.current === "speaking") {
-          sendLive(JSON.stringify({ type: "response.cancel" }));
+          if (voicePipelineProviderRef.current !== "openai_realtime_native") sendLive(JSON.stringify({ type: "response.cancel" }));
           if (wsRef.current?.readyState === WebSocket.OPEN) {
             wsRef.current.send(JSON.stringify({ type: "response.cancel" }));
           }
@@ -930,7 +931,16 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         try { args = JSON.parse(String(event.arguments ?? "{}")); } catch {}
         const callId = String(event.call_id ?? "");
         debugVoiceLog(`[WebRTC] Tool call: ${toolName}`, summarizeToolArgs(args));
-        executeToolViaServer(toolName, args, callId);
+        if (voicePipelineProviderRef.current === "openai_realtime_native") {
+          // Serialize native batches so two writes cannot race on the same ticket.
+          const originatingSession = sessionIdRef.current;
+          nativeToolQueueRef.current = nativeToolQueueRef.current.catch(() => {}).then(async () => {
+            if (!isRunning.current || sessionIdRef.current !== originatingSession) return;
+            await executeToolViaServer(toolName, args, callId);
+          });
+        } else {
+          void executeToolViaServer(toolName, args, callId);
+        }
         break;
       }
 
@@ -971,7 +981,11 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
       clearTimeout(wsPlaybackDoneTimerRef.current);
       wsPlaybackDoneTimerRef.current = null;
     }
-    try { wsInputProcessorRef.current?.disconnect(); } catch {}
+    try {
+      const processor = wsInputProcessorRef.current;
+      if (processor && "port" in processor) processor.port.close();
+      processor?.disconnect();
+    } catch {}
     try { wsInputSourceRef.current?.disconnect(); } catch {}
     try { void wsInputCtxRef.current?.close(); } catch {}
     try { void wsOutputCtxRef.current?.close(); } catch {}
@@ -1077,7 +1091,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     let ctx = wsOutputCtxRef.current;
     let destination = wsOutputDestinationRef.current;
     if (!ctx) {
-      ctx = new AudioContext({ sampleRate: WS_OUTPUT_SAMPLE_RATE });
+      ctx = new AudioContext({ sampleRate: WS_OUTPUT_SAMPLE_RATE, latencyHint: "interactive" });
       destination = ctx.createMediaStreamDestination();
       wsOutputCtxRef.current = ctx;
       wsOutputDestinationRef.current = destination;
@@ -1117,24 +1131,31 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     wsMicStreamRef.current = stream;
     micTrackRef.current = stream.getAudioTracks()[0] ?? null;
 
-    const inputCtx = new AudioContext({ sampleRate: inputSampleRate });
+    const inputCtx = new AudioContext({ sampleRate: inputSampleRate, latencyHint: "interactive" });
     wsInputCtxRef.current = inputCtx;
     await inputCtx.resume().catch(() => {});
     const source = inputCtx.createMediaStreamSource(stream);
-    const processor = inputCtx.createScriptProcessor(2048, 1, 1);
+    const sendFrame = (input: Float32Array) => {
+      if (ws.readyState !== WebSocket.OPEN || !micTrackRef.current?.enabled || ws.bufferedAmount > 65536) return;
+      ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: floatToPcm16Base64(input), sample_rate: Math.round(inputCtx.sampleRate) }));
+    };
+    let processor: AudioWorkletNode | ScriptProcessorNode;
+    try {
+      if (!inputCtx.audioWorklet) throw new Error("AudioWorklet unavailable");
+      await inputCtx.audioWorklet.addModule(`${import.meta.env.BASE_URL}audio/pcm-capture.js`);
+      if (ws.readyState !== WebSocket.OPEN || inputCtx.state === "closed") return;
+      const worklet = new AudioWorkletNode(inputCtx, "voycelab-pcm");
+      worklet.port.onmessage = event => sendFrame(event.data as Float32Array);
+      processor = worklet;
+    } catch {
+      // Older webviews retain a bounded 32ms fallback instead of the old 128ms buffer.
+      if (inputCtx.state === "closed") return;
+      const legacy = inputCtx.createScriptProcessor(512, 1, 1);
+      legacy.onaudioprocess = event => sendFrame(event.inputBuffer.getChannelData(0));
+      processor = legacy;
+    }
     wsInputSourceRef.current = source;
     wsInputProcessorRef.current = processor;
-
-    processor.onaudioprocess = (event) => {
-      if (ws.readyState !== WebSocket.OPEN) return;
-      if (!micTrackRef.current?.enabled) return;
-      const input = event.inputBuffer.getChannelData(0);
-      ws.send(JSON.stringify({
-        type: "input_audio_buffer.append",
-        audio: floatToPcm16Base64(input),
-        sample_rate: Math.round(inputCtx.sampleRate),
-      }));
-    };
 
     source.connect(processor);
     processor.connect(inputCtx.destination);
@@ -1424,7 +1445,8 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      const protocol = new LiveProtocol(event => { if (dc.readyState === "open") dc.send(JSON.stringify(event)); });
+      const Protocol = voicePipelineProviderRef.current === "openai_realtime_native" ? RealtimeProtocol : LiveProtocol;
+      const protocol = new Protocol(event => { if (dc.readyState === "open") dc.send(JSON.stringify(event)); });
       liveProtocolRef.current = protocol;
       liveCaptionsRef.current = new LiveCaptions();
       dc.onmessage = (e) => {
@@ -1585,7 +1607,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     clearStandbyExpire();
 
     setMicEnabled(false);
-    await closeLiveChannel(dcRef.current);
+    if (voicePipelineProviderRef.current !== "openai_realtime_native") await closeLiveChannel(dcRef.current);
     sendSessionEnd();
 
     agentStateRef.current = "disconnected";

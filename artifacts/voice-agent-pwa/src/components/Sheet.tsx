@@ -23,13 +23,25 @@ interface Props {
  */
 export function Sheet({ open, screen, onScreen, onClose, screenWakeStatus }: Props) {
   const { assistantKind, sessionStatus } = useSquare();
+  const dialogRef = useRef<HTMLElement>(null);
   const signedIn = sessionStatus === "authenticated";
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      if (e.key !== "Tab") return;
+      const items = Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select, textarea, [tabindex="0"]') ?? []).filter(el => el.getClientRects().length);
+      const first = items[0], last = items[items.length - 1];
+      if (!first) { e.preventDefault(); dialog?.focus(); }
+      else if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || document.activeElement === dialog)) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); previous?.focus(); };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -38,15 +50,15 @@ export function Sheet({ open, screen, onScreen, onClose, screenWakeStatus }: Pro
   return (
     <>
       <div className="sheet-scrim" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={screen === "ticket" ? "Ticket" : "Settings"}>
+      <section ref={dialogRef} tabIndex={-1} className="sheet" role="dialog" aria-modal="true" aria-label={screen === "ticket" ? "Ticket" : "Settings"}>
         <div className="sheet-head">
-          <div className="sheet-tabs" role="tablist">
+          <div className="sheet-tabs" aria-label="Ticket and settings">
             {showTicket && (
-              <button role="tab" aria-selected={screen === "ticket"} className={`sheet-tab${screen === "ticket" ? " is-on" : ""}`} onClick={() => onScreen("ticket")}>
+              <button aria-pressed={screen === "ticket"} className={`sheet-tab${screen === "ticket" ? " is-on" : ""}`} onClick={() => onScreen("ticket")}>
                 Ticket
               </button>
             )}
-            <button role="tab" aria-selected={screen === "settings"} className={`sheet-tab${screen === "settings" || !showTicket ? " is-on" : ""}`} onClick={() => onScreen("settings")}>
+            <button aria-pressed={screen === "settings"} className={`sheet-tab${screen === "settings" || !showTicket ? " is-on" : ""}`} onClick={() => onScreen("settings")}>
               {signedIn ? "Settings" : "Sign in"}
             </button>
           </div>

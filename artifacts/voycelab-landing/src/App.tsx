@@ -137,7 +137,7 @@ function BillingSignedOut() {
 
 function AppContent() {
   return (
-    <ThemeProvider attribute="class" defaultTheme="dark" forcedTheme="dark" disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         {clerkPublishableKey && <ClerkIdentityBridge />}
         <WouterRouter base={import.meta.env.BASE_URL?.replace(/\/$/, "") || ""}>

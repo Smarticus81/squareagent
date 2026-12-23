@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useVoicePreview } from "@/hooks/use-voice-preview";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { rememberIntendedPath } from "@/lib/post-login-redirect";
@@ -15,10 +16,11 @@ import {
   Pause,
   Play,
   Volume2,
-  X,
 } from "lucide-react";
 
 const VOICES = [
+  { id: "marin", label: "Marin", gender: "Warm · recommended" },
+  { id: "cedar", label: "Cedar", gender: "Grounded" },
   { id: "verse", label: "Verse", gender: "male" },
   { id: "ballad", label: "Ballad", gender: "male" },
   { id: "ash", label: "Ash", gender: "male" },
@@ -88,33 +90,34 @@ interface VoicePipelineApiItem {
 const FALLBACK_VOICE_ENGINES: VoiceEngine[] = [
   {
     id: "openai_realtime_webrtc",
-    label: "OpenAI GPT-Live 1",
-    description: "Lowest-friction browser voice.",
-    defaultVoice: "verse",
+    label: "Natural conversation",
+    description: "Full-duplex listening. Direct audio. Our recommended experience.",
+    defaultVoice: "marin",
   },
   {
     id: "openai_realtime_server_ws",
-    label: "OpenAI GPT-Live 1 Relay",
+    label: "OpenAI GPT-Live 1.2 Relay",
     description: "Server-routed OpenAI voice for managed observability.",
-    defaultVoice: "ash",
+    defaultVoice: "marin",
   },
+  { id: "openai_realtime_native", label: "Precise conversation", description: "Native reasoning and responsive turn taking for detailed commands.", defaultVoice: "marin" },
 ] as const;
 
-const SAMPLE_LINE = "Hey, ready when you are. Two ranch waters and a Bud heavy?";
+
 
 function defaultVoiceForPipeline(provider: string, sampleVoices?: string[]): string {
-  if (provider === "openai_realtime_webrtc" || provider === "openai_realtime_server_ws") {
-    return sampleVoices?.[0] ?? "verse";
+  if (provider === "openai_realtime_native" || provider === "openai_realtime_webrtc" || provider === "openai_realtime_server_ws") {
+    return sampleVoices?.[0] ?? "marin";
   }
   if (provider === "google_gemini_3_1_flash_live") return sampleVoices?.[0] ?? "Kore";
   if (provider.startsWith("google_gemini_")) return sampleVoices?.[0] ?? "Aoede";
   if (provider === "xai_grok_realtime_ws") return sampleVoices?.[0] ?? "eve";
-  return sampleVoices?.[0] ?? "verse";
+  return sampleVoices?.[0] ?? "marin";
 }
 
 function isSelectableVoicePipeline(provider: string): boolean {
   return (
-    provider === "openai_realtime_webrtc" ||
+    provider === "openai_realtime_native" || provider === "openai_realtime_webrtc" ||
     provider === "openai_realtime_server_ws" ||
     provider === "xai_grok_realtime_ws" ||
     provider.startsWith("google_gemini_")
@@ -164,7 +167,7 @@ export default function CreateAssistant() {
     return sessionStorage.getItem("voycelab.pending_assistant_name") || "";
   });
   const [venueId, setVenueId] = useState<number | null>(null);
-  const [voice, setVoice] = useState("verse");
+  const [voice, setVoice] = useState("marin");
   const [noiseMode, setNoiseMode] = useState("standard");
   const [voicePipelineProvider, setVoicePipelineProvider] = useState<VoiceEngineId>("openai_realtime_webrtc");
   const [wakePhrase, setWakePhrase] = useState("Hey Voyce");
@@ -180,6 +183,8 @@ export default function CreateAssistant() {
   const [personality, setPersonality] = useState("");
   const [voiceEngines, setVoiceEngines] = useState<VoiceEngine[]>(FALLBACK_VOICE_ENGINES);
   const [voiceEnginesLoaded, setVoiceEnginesLoaded] = useState(false);
+  const [voiceEnginesError, setVoiceEnginesError] = useState(false);
+  const [engineAttempt, setEngineAttempt] = useState(0);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +259,8 @@ export default function CreateAssistant() {
 
   useEffect(() => {
     let cancelled = false;
+    setVoiceEnginesError(false);
+    setVoiceEnginesLoaded(false);
     (async () => {
       try {
         const token = localStorage.getItem("voycelab_token") || "";
@@ -266,7 +273,7 @@ export default function CreateAssistant() {
           .filter((pipeline) => isSelectableVoicePipeline(pipeline.provider) && !pipeline.isFallback)
           .map((pipeline): VoiceEngine => ({
             id: pipeline.provider,
-            label: pipeline.displayName ?? pipeline.provider.replace(/_/g, " "),
+            label: pipeline.provider === "openai_realtime_webrtc" ? "Natural conversation" : pipeline.provider === "openai_realtime_native" ? "Precise conversation" : pipeline.provider.startsWith("google_gemini_") ? "Expressive conversation" : pipeline.displayName ?? pipeline.provider.replace(/_/g, " "),
             description: pipeline.shortDescription ?? pipeline.reason ?? "Native realtime voice.",
             defaultVoice: defaultVoiceForPipeline(pipeline.provider, pipeline.sampleVoices),
             status: pipeline.status,
@@ -276,18 +283,19 @@ export default function CreateAssistant() {
             sampleAvailable: pipeline.sampleAvailable,
             capabilities: pipeline.capabilities,
           }));
-        if (!cancelled && live.length > 0) {
+        if (!live.length) throw new Error("No conversation styles returned");
+        if (!cancelled) {
           setVoiceEngines(live);
           setVoiceEnginesLoaded(true);
         }
       } catch {
-        if (!cancelled) setVoiceEnginesLoaded(false);
+        if (!cancelled) { setVoiceEnginesLoaded(false); setVoiceEnginesError(true); }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [engineAttempt]);
 
   useEffect(() => {
     if (editId) return;
@@ -325,10 +333,10 @@ export default function CreateAssistant() {
   );
   const selectedVoiceEngine = voiceEngines.find((engine) => engine.id === voicePipelineProvider);
   const selectedEngineReady =
-    !voiceEnginesLoaded ||
+    voiceEnginesLoaded && (
     selectedVoiceEngine?.status === undefined ||
     selectedVoiceEngine.status === "available" ||
-    selectedVoiceEngine.status === "experimental";
+    selectedVoiceEngine.status === "experimental");
   const canUseSelectedEngine = allowedVoiceEngines.has(voicePipelineProvider) && selectedEngineReady;
 
   useEffect(() => {
@@ -435,7 +443,7 @@ export default function CreateAssistant() {
     ? "Update your assistant's name, voice, and behavior."
     : isGeneral
     ? "A general assistant for questions, notes, and connected data. You can connect Square later."
-    : "Name it, connect it, pick a voice. Everything else has sane defaults.";
+    : "Name it, connect it, pick a voice. We’ll take care of the defaults.";
   const submitLabel = editId ? "Save changes" : "Create assistant";
   const activeVoiceOptions = voiceOptionsForEngine(selectedVoiceEngine);
   const selectedVenueName =
@@ -564,9 +572,9 @@ export default function CreateAssistant() {
 
           {/* ── Voice ────────────────────────────────────────── */}
           <fieldset>
-            <legend className="vl-eyebrow block mb-3">Voice engine</legend>
+            <legend className="vl-eyebrow block mb-3">Conversation style</legend>
             <div className="grid gap-2 sm:grid-cols-2">
-              {voiceEngines.map((engine) => (
+              {voiceEngines.filter(engine => engine.id !== "openai_realtime_server_ws" && engine.id !== "xai_grok_realtime_ws").map((engine) => (
                 <VoiceEngineCard
                   key={engine.id}
                   engine={engine}
@@ -576,6 +584,10 @@ export default function CreateAssistant() {
                 />
               ))}
             </div>
+            {voiceEngines.some(engine => engine.id === "openai_realtime_server_ws" || engine.id === "xai_grok_realtime_ws") && <details className="mt-3" open={voicePipelineProvider === "openai_realtime_server_ws" || voicePipelineProvider === "xai_grok_realtime_ws"}>
+              <summary className="text-[12px] text-vl-ink-muted">More connection options</summary>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">{voiceEngines.filter(engine => engine.id === "openai_realtime_server_ws" || engine.id === "xai_grok_realtime_ws").map(engine => <VoiceEngineCard key={engine.id} engine={engine} selected={voicePipelineProvider === engine.id} locked={!allowedVoiceEngines.has(engine.id)} onSelect={() => setVoicePipelineProvider(engine.id)} />)}</div>
+            </details>}
             {!auth?.isAdmin && !auth?.user?.isAdmin && !allowedVoiceEngines.has("google_gemini_3_1_flash_live") && (
               <p className="mt-2 text-[12px]" style={{ color: "var(--color-vl-ink-muted)" }}>
                 Gemini voices unlock on Pro and Business.{" "}
@@ -586,11 +598,12 @@ export default function CreateAssistant() {
             )}
             {!voiceEnginesLoaded && (
               <p className="mt-2 text-[12px]" style={{ color: "var(--color-vl-ink-muted)" }}>
-                Using built-in engine defaults until server readiness loads.
+                {voiceEnginesError ? <>Conversation availability could not be checked. <button type="button" className="underline" onClick={() => setEngineAttempt(n => n + 1)}>Try again</button></> : "Checking conversation availability…"}
               </p>
             )}
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {activeVoiceOptions.map((v) => (
+            <p className="vl-eyebrow mt-6">Find your voice</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {activeVoiceOptions.slice(0, 4).map((v) => (
                 <VoiceOption
                   key={v.id}
                   provider={voicePipelineProvider}
@@ -602,6 +615,10 @@ export default function CreateAssistant() {
                 />
               ))}
             </div>
+            {activeVoiceOptions.length > 4 && <details className="mt-4">
+              <summary className="text-[12px] text-vl-ink-muted">Explore all {activeVoiceOptions.length} voices</summary>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{activeVoiceOptions.slice(4).map(v => <VoiceOption key={v.id} provider={voicePipelineProvider} voiceId={v.id} label={v.label} gender={v.gender} selected={voice === v.id} onSelect={() => setVoice(v.id)} />)}</div>
+            </details>}
           </fieldset>
 
           {/* ── Advanced settings ─────────────────────────────── */}
@@ -617,7 +634,7 @@ export default function CreateAssistant() {
                   >
                     <option value="standard">Standard</option>
                     <option value="loud">Loud venue</option>
-                    <option value="push_to_talk">Push to talk</option>
+                    <option value="push_to_talk">Tap to start</option>
                   </select>
                   <ChevronDown
                     className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4"
@@ -659,7 +676,7 @@ export default function CreateAssistant() {
                         className="vl-card p-3 text-left transition-colors"
                         style={{
                           borderColor: wakeMode === option.id
-                            ? "rgba(207,225,255,0.6)"
+                            ? "#789574"
                             : "var(--vl-line)",
                           background: wakeMode === option.id ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
                           opacity: disabled ? 0.48 : 1,
@@ -693,7 +710,7 @@ export default function CreateAssistant() {
                         className="vl-card p-3 text-left transition-colors"
                         style={{
                           borderColor: orderHandlingMode === option.id
-                            ? "rgba(207,225,255,0.6)"
+                            ? "#789574"
                             : "var(--vl-line)",
                           background: orderHandlingMode === option.id ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
                           cursor: "pointer",
@@ -777,17 +794,16 @@ export default function CreateAssistant() {
 
           </div>
 
-          <aside className="vl-panel sticky top-24 p-5 md:p-6">
+          <aside className="vl-panel p-5 md:p-6 lg:sticky lg:top-24">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-              Configuration summary
+              Ready when you are
             </p>
             <div className="mt-4 grid gap-3">
               <SummaryRow label="Assistant" value={name.trim() || "Unnamed assistant"} />
               <SummaryRow label="Connection" value={selectedVenueName} />
-              <SummaryRow label="Voice engine" value={selectedVoiceEngine?.label ?? voicePipelineProvider.replace(/_/g, " ")} />
+              <SummaryRow label="Conversation" value={selectedVoiceEngine?.label ?? voicePipelineProvider.replace(/_/g, " ")} />
               <SummaryRow label="Voice" value={activeVoiceOptions.find((option) => option.id === voice)?.label ?? voice} />
-              <SummaryRow label="Noise mode" value={noiseMode.replace(/_/g, " ")} />
-              <SummaryRow label="Wake mode" value={wakeMode.replace(/_/g, " ")} />
+
               {venueId != null && (
                 <SummaryRow
                   label="Order handling"
@@ -836,11 +852,11 @@ export default function CreateAssistant() {
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border bg-white/70 px-4 py-3" style={{ borderColor: "var(--vl-line)" }}>
+    <div className="flex items-baseline justify-between gap-4 border-b py-3" style={{ borderColor: "var(--vl-line)" }}>
       <p className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: "var(--color-vl-ink-faint)" }}>
         {label}
       </p>
-      <p className="mt-1 truncate text-[13px] font-bold capitalize" title={value} style={{ color: "var(--color-vl-ink)" }}>
+      <p className="truncate text-right text-[13px] font-medium" title={value} style={{ color: "var(--color-vl-ink)" }}>
         {value}
       </p>
     </div>
@@ -848,114 +864,11 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 }
 
 function AdvancedSettingsCard({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="vl-card flex min-h-[220px] flex-col justify-between overflow-hidden p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg"
-      >
-        <AssistantSetupArt />
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-            Optional
-          </p>
-          <h2 className="mt-2 text-[20px] font-bold" style={{ color: "var(--color-vl-ink)" }}>
-            Advanced settings
-          </h2>
-          <p className="mt-2 text-[12.5px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-            Noise behavior, wake phrase, start mode, and personality.
-          </p>
-        </div>
-        <span className="mt-4 text-[12px] font-bold" style={{ color: "var(--color-vl-coral-deep)" }}>
-          Configure
-        </span>
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-80 flex items-center justify-center px-4 py-8">
-          <button
-            type="button"
-            aria-label="Close advanced settings"
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setOpen(false)}
-          />
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="relative flex max-h-[88vh] w-full max-w-[860px] flex-col overflow-hidden rounded-[28px] border bg-white shadow-2xl"
-            style={{ borderColor: "var(--vl-line)" }}
-          >
-            <div className="grid gap-5 border-b p-6 lg:grid-cols-[220px_minmax(0,1fr)_auto]" style={{ borderColor: "var(--vl-line)" }}>
-              <AssistantSetupArt compact />
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-                  Assistant setup
-                </p>
-                <h2 className="mt-1 text-[28px] font-bold leading-tight" style={{ color: "var(--color-vl-ink)" }}>
-                  Advanced settings
-                </h2>
-                <p className="mt-1 max-w-130 text-[13px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-                  Tune how the assistant listens, starts, and speaks.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border bg-white/80 text-vl-ink-muted transition hover:bg-white hover:text-vl-ink"
-                style={{ borderColor: "var(--vl-line)" }}
-                onClick={() => setOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="vl-scroll overflow-y-auto p-6">
-              {children}
-            </div>
-          </section>
-        </div>
-      )}
-    </>
-  );
-}
-
-function AssistantSetupArt({ compact = false }: { compact?: boolean }) {
-  const bars = [42, 76, 58, 90, 64, 82, 50];
-
-  return (
-    <div
-      className={`relative w-full overflow-hidden rounded-[22px] border shadow-inner ${compact ? "h-[120px]" : "h-[98px]"}`}
-      style={{
-        borderColor: "rgba(207,225,255,0.18)",
-        background: "linear-gradient(135deg, rgba(207,225,255,0.22), rgba(255,122,77,0.16) 52%, rgba(244,243,240,0.06))",
-      }}
-    >
-      <div className="absolute -right-8 -top-12 h-32 w-32 rounded-[36%] blur-2xl" style={{ background: "rgba(207,225,255,0.40)" }} />
-      <div className="absolute -bottom-12 -left-10 h-32 w-32 rounded-[40%] blur-2xl" style={{ background: "rgba(255,122,77,0.30)" }} />
-      <div className="absolute inset-x-4 bottom-4 flex h-14 items-end gap-1.5">
-        {bars.map((height, index) => (
-          <span
-            key={`assistant-setup-${index}`}
-            className="w-full rounded-md shadow-sm"
-            style={{
-              height: `${height}%`,
-              background: index % 2 === 0 ? "rgba(207,225,255,0.76)" : "rgba(255,122,77,0.70)",
-              opacity: 0.88,
-            }}
-          />
-        ))}
-      </div>
-      <div
-        className="absolute left-4 top-4 grid h-12 w-12 place-items-center rounded-[18px] border shadow-lg backdrop-blur"
-        style={{ borderColor: "rgba(255,255,255,0.55)", background: "rgba(255,255,255,0.44)", color: "#332B93" }}
-      >
-        <Volume2 className="h-5 w-5" />
-      </div>
-      <div className="absolute right-4 top-4 h-3 w-12 rounded-md bg-[rgba(207,225,255,0.72)]" />
-      <div className="absolute right-4 top-9 h-3 w-8 rounded-md bg-[rgba(255,122,77,0.64)]" />
-    </div>
-  );
+  return <details className="border-t pt-5" style={{ borderColor: "var(--vl-line)" }}>
+    <summary className="flex min-h-12 items-center justify-between gap-4 text-[14px] font-medium">More preferences <ChevronDown size={16} /></summary>
+    <p className="mb-5 text-[12px] text-vl-ink-muted">Wake phrase, noise, order handling and personality.</p>
+    <div className="mt-5">{children}</div>
+  </details>;
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -977,7 +890,7 @@ function VoiceEngineCard({
   const unavailable = engine.status === "unavailable" || engine.status === "request_access";
   const disabled = locked || unavailable || needsConfig;
   const statusLabel = needsConfig
-    ? "Key needed"
+    ? "Setup needed"
     : unavailable
     ? "Unavailable"
     : engine.status === "available"
@@ -989,15 +902,16 @@ function VoiceEngineCard({
     <button
       type="button"
       disabled={disabled}
+      aria-pressed={selected}
       onClick={onSelect}
       className="vl-card p-4 text-left transition-colors"
       style={{
         borderColor: selected
-          ? "rgba(207,225,255,0.6)"
+          ? "#789574"
             : disabled
             ? "var(--vl-line)"
             : "var(--vl-line)",
-        background: selected ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
+        background: selected ? "#EAF0E4" : "var(--vl-surface-solid)",
         opacity: disabled ? 0.6 : 1,
         cursor: disabled ? "not-allowed" : "pointer",
       }}
@@ -1023,7 +937,7 @@ function VoiceEngineCard({
         {locked
           ? "Upgrade to use this voice engine."
           : needsConfig
-          ? `${engine.missing?.[0] ?? "Provider key"} is not configured on this deployment.`
+          ? "This conversation style is not connected yet. Choose a ready style, or ask your workspace administrator to connect it."
           : engine.description}
       </span>
     </button>
@@ -1047,7 +961,7 @@ function ToggleCard({
       onClick={() => onChange(!checked)}
       className="vl-card flex min-h-[88px] items-start gap-3 p-3 text-left transition-colors"
       style={{
-        borderColor: checked ? "rgba(207,225,255,0.6)" : "var(--vl-line)",
+        borderColor: checked ? "#789574" : "var(--vl-line)",
         background: checked ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
       }}
       aria-pressed={checked}
@@ -1088,83 +1002,19 @@ function VoiceOption({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playState, setPlayState] = useState<
-    "idle" | "loading" | "playing" | "error"
-  >("idle");
-
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-      if (audioRef.current) audioRef.current.src = "";
-    };
-  }, []);
-
-  async function toggleSample(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (playState === "playing") {
-      audioRef.current?.pause();
-      setPlayState("idle");
-      return;
-    }
-    setPlayState("loading");
-    try {
-      const url = `/api/v1/voice-pipelines/${encodeURIComponent(provider)}/sample?voice=${encodeURIComponent(voiceId)}`;
-      const token = localStorage.getItem("voycelab_token") || "";
-      const res = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objectUrl);
-      audio.onended = () => {
-        URL.revokeObjectURL(objectUrl);
-        setPlayState("idle");
-      };
-      audio.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        setPlayState("error");
-      };
-      audioRef.current = audio;
-      await audio.play();
-      setPlayState("playing");
-    } catch {
-      fallbackBrowserVoice();
-    }
-  }
-
-  function fallbackBrowserVoice() {
-    if (!window.speechSynthesis) {
-      setPlayState("error");
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(SAMPLE_LINE);
-    utterance.rate = 1.05;
-    utterance.onend = () => setPlayState("idle");
-    utterance.onerror = () => setPlayState("error");
-    const voices = window.speechSynthesis.getVoices();
-    const en = voices.filter((v) =>
-      v.lang.toLowerCase().startsWith("en"),
-    );
-    if (en.length > 0) utterance.voice = en[0];
-    window.speechSynthesis.speak(utterance);
-    setPlayState("playing");
-  }
+  const { state: playState, toggle } = useVoicePreview(provider, voiceId);
+  function toggleSample(e: React.MouseEvent) { e.stopPropagation(); void toggle(); }
 
   const isPlaying = playState === "playing";
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
+    <div
       className="vl-card relative flex flex-col items-center gap-2 p-4 transition-colors"
       style={{
         borderColor: selected
-          ? "rgba(207,225,255,0.6)"
+          ? "#789574"
           : "var(--vl-line)",
-        background: selected ? "rgba(207,225,255,0.06)" : undefined,
+        background: selected ? "#EAF0E4" : undefined,
       }}
     >
       {selected && (
@@ -1175,12 +1025,7 @@ function VoiceOption({
           <Check className="w-3 h-3 text-white" />
         </span>
       )}
-      <span
-        className="text-[14px] font-semibold"
-        style={{ color: "var(--color-vl-ink)" }}
-      >
-        {label}
-      </span>
+      <button type="button" onClick={onSelect} aria-pressed={selected} className="min-h-11 w-full text-[14px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>{label}</button>
       <span
         className="text-[11px]"
         style={{ color: "var(--color-vl-ink-faint)" }}
@@ -1194,7 +1039,7 @@ function VoiceOption({
         className="mt-1 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] transition-colors"
         style={{
           borderColor: isPlaying
-            ? "rgba(207,225,255,0.6)"
+            ? "#789574"
             : "var(--vl-line)",
           background: isPlaying
             ? "var(--color-vl-coral-tint)"
@@ -1214,8 +1059,9 @@ function VoiceOption({
         ) : (
           <Play className="w-3 h-3" />
         )}
-        {isPlaying ? "Stop" : "Play"}
+        {isPlaying ? "Stop" : playState === "error" ? "Retry preview" : "Listen"}
       </button>
-    </button>
+      {playState === "error" && <span role="status" className="text-[11px] text-vl-danger">Preview unavailable. Try again.</span>}
+    </div>
   );
 }

@@ -109,205 +109,16 @@ function providerStatusTone(provider?: ConnectedServiceProviderInfo | null): "ok
 
 // ── Integration card + modal wrapper ─────────────────────────────────────────
 
-function IntegrationSection({
-  icon,
-  iconBg,
-  iconColor,
-  title,
-  subtitle,
-  children,
-}: {
-  icon: React.ReactNode;
-  iconBg: string;
-  iconColor: string;
-  title: string;
-  subtitle: string;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="group flex aspect-square min-h-[218px] flex-col justify-between overflow-hidden rounded-[28px] border bg-white/72 p-4 text-left shadow-sm transition hover:-translate-y-1 hover:bg-white hover:shadow-lg"
-        style={{ borderColor: "var(--vl-line)" }}
-      >
-        <IntegrationArt title={title} icon={icon} iconBg={iconBg} iconColor={iconColor} />
-
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-            Integration
-          </p>
-          <h2 className="mt-2 text-[19px] font-bold leading-tight" style={{ color: "var(--color-vl-ink)" }}>
-            {title}
-          </h2>
-          <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-            {subtitle}
-          </p>
-        </div>
-
-        <span className="inline-flex items-center gap-2 text-[11.5px] font-bold" style={{ color: "var(--color-vl-coral-deep)" }}>
-          Configure
-          <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-        </span>
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-80 flex items-center justify-center px-4 py-8">
-          <button
-            type="button"
-            aria-label={`Close ${title}`}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setOpen(false)}
-          />
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="relative flex max-h-[88vh] w-full max-w-[1060px] flex-col overflow-hidden rounded-[28px] border bg-white shadow-2xl"
-            style={{ borderColor: "var(--vl-line)" }}
-          >
-            <div className="grid gap-5 border-b p-6 lg:grid-cols-[220px_minmax(0,1fr)_auto]" style={{ borderColor: "var(--vl-line)" }}>
-              <IntegrationArt title={title} icon={icon} iconBg={iconBg} iconColor={iconColor} compact />
-              <div className="flex min-w-0 items-start gap-4">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-                    Configure integration
-                  </p>
-                  <h2 className="mt-1 text-[28px] font-bold leading-tight" style={{ color: "var(--color-vl-ink)" }}>
-                    {title}
-                  </h2>
-                  <p className="mt-1 max-w-140 text-[13px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-                    {subtitle}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border bg-white/80 text-vl-ink-muted transition hover:bg-white hover:text-vl-ink"
-                style={{ borderColor: "var(--vl-line)" }}
-                onClick={() => setOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="vl-scroll overflow-y-auto p-6">
-              {children}
-            </div>
-          </section>
-        </div>
-      )}
-    </>
-  );
+function IntegrationSection({ icon, title, subtitle, children }: { icon: React.ReactNode; iconBg: string; iconColor: string; title: string; subtitle: string; children: React.ReactNode }) {
+  return <details className="vl-panel p-6" open={title === "Square POS" ? true : undefined}>
+    <summary className="flex min-h-16 items-center gap-4">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-vl-coral-tint text-vl-coral">{icon}</span>
+      <span className="min-w-0 flex-1"><span className="block text-[17px] font-medium">{title}</span><span className="mt-1 block text-[12px] leading-5 text-vl-ink-muted">{subtitle}</span></span>
+      <span className="text-vl-ink-muted" aria-hidden="true">+</span>
+    </summary>
+    <div className="mt-5 border-t pt-5" style={{ borderColor: "var(--vl-line)" }}>{children}</div>
+  </details>;
 }
-
-function IntegrationArt({
-  title,
-  icon,
-  iconBg,
-  iconColor,
-  compact = false,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  iconBg: string;
-  iconColor: string;
-  compact?: boolean;
-}) {
-  const palette = getIntegrationPalette(title);
-  const blocks = title.includes("Square")
-    ? [80, 54, 68, 42, 86]
-    : title.includes("Knowledge")
-      ? [48, 78, 58, 88, 62]
-      : title.includes("Email")
-        ? [54, 46, 88, 64, 74]
-        : [78, 64, 42, 86, 58];
-
-  return (
-    <div
-      className={`relative w-full overflow-hidden rounded-[22px] border shadow-inner ${compact ? "h-[120px]" : "h-[96px]"}`}
-      style={{
-        borderColor: palette.border,
-        background: `linear-gradient(135deg, ${palette.start}, ${palette.mid} 52%, ${palette.end})`,
-      }}
-    >
-      <div className="absolute -right-8 -top-12 h-32 w-32 rounded-[36%] blur-2xl" style={{ background: palette.glow }} />
-      <div className="absolute -bottom-12 -left-10 h-32 w-32 rounded-[40%] blur-2xl" style={{ background: palette.soft }} />
-      <div className="absolute inset-x-4 bottom-4 flex h-14 items-end gap-1.5">
-        {blocks.map((height, index) => (
-          <span
-            key={`${title}-${height}-${index}`}
-            className="w-full rounded-md shadow-sm"
-            style={{
-              height: `${height}%`,
-              background: index % 2 === 0 ? palette.line : palette.lineAlt,
-              opacity: 0.88,
-            }}
-          />
-        ))}
-      </div>
-      <div
-        className="absolute left-4 top-4 grid h-12 w-12 place-items-center rounded-[18px] border shadow-lg backdrop-blur"
-        style={{ borderColor: "rgba(255,255,255,0.55)", background: iconBg, color: iconColor }}
-      >
-        {icon}
-      </div>
-      <div className="absolute right-4 top-4 h-3 w-12 rounded-md" style={{ background: palette.line, opacity: 0.75 }} />
-      <div className="absolute right-4 top-9 h-3 w-8 rounded-md" style={{ background: palette.lineAlt, opacity: 0.65 }} />
-    </div>
-  );
-}
-
-function getIntegrationPalette(title: string) {
-  if (title.includes("Square")) {
-    return {
-      start: "rgba(47,158,100,0.22)",
-      mid: "rgba(79,184,255,0.18)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(47,158,100,0.42)",
-      soft: "rgba(79,184,255,0.30)",
-      line: "rgba(47,158,100,0.78)",
-      lineAlt: "var(--color-vl-ink-soft)",
-      border: "rgba(47,158,100,0.18)",
-    };
-  }
-  if (title.includes("Knowledge")) {
-    return {
-      start: "rgba(207,225,255,0.22)",
-      mid: "rgba(255,122,77,0.16)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(207,225,255,0.40)",
-      soft: "rgba(255,122,77,0.28)",
-      line: "rgba(207,225,255,0.78)",
-      lineAlt: "rgba(255,122,77,0.68)",
-      border: "rgba(207,225,255,0.18)",
-    };
-  }
-  if (title.includes("Email")) {
-    return {
-      start: "rgba(255,122,77,0.20)",
-      mid: "rgba(255,185,90,0.18)",
-      end: "rgba(244,243,240,0.06)",
-      glow: "rgba(255,122,77,0.40)",
-      soft: "rgba(255,185,90,0.30)",
-      line: "rgba(255,122,77,0.74)",
-      lineAlt: "var(--color-vl-ink-soft)",
-      border: "rgba(255,122,77,0.18)",
-    };
-  }
-  return {
-    start: "rgba(79,184,255,0.20)",
-    mid: "rgba(207,225,255,0.18)",
-    end: "rgba(244,243,240,0.06)",
-    glow: "rgba(79,184,255,0.38)",
-    soft: "rgba(207,225,255,0.30)",
-    line: "rgba(79,184,255,0.76)",
-    lineAlt: "rgba(207,225,255,0.72)",
-    border: "rgba(79,184,255,0.18)",
-  };
-}
-// ── Main page ────────────────────────────────────────────────────────────────
 
 export default function ConnectedServices() {
   const [, setLocation] = useLocation();
@@ -324,6 +135,8 @@ export default function ConnectedServices() {
   const [connecting, setConnecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [serviceProviders, setServiceProviders] = useState<ConnectedServiceProviderInfo[]>([]);
+  const [providersChecked, setProvidersChecked] = useState(false);
+  const [providerCheckAttempt, setProviderCheckAttempt] = useState(0);
 
   useEffect(() => {
     if (!isLoading && !auth?.user) { rememberIntendedPath(); setLocation("/login"); }
@@ -352,7 +165,7 @@ export default function ConnectedServices() {
             headers: getAuthHeader(),
           });
           const tokenData = await tokenRes.json();
-          if (!tokenRes.ok) throw new Error(tokenData.error || "Failed to verify Square connection");
+          if (!tokenRes.ok) throw new Error(tokenData.error || "Failed to verify Square support");
           setSquareOAuthClaim(tokenData.tokenState);
           setOauthMerchantId(tokenData.merchantId || null);
           const locs = await fetchLocations.mutateAsync(tokenData.tokenState);
@@ -370,23 +183,28 @@ export default function ConnectedServices() {
   useEffect(() => {
     if (!auth?.user) return;
     let cancelled = false;
+    setProvidersChecked(false);
     (async () => {
       try {
         const res = await fetch("/api/v1/connected-service-providers", {
           headers: getAuthHeader(),
+          signal: AbortSignal.timeout(10000),
         });
         const data = await res.json().catch(() => ({}));
-        if (!cancelled && res.ok) {
+        if (!res.ok) throw new Error("Connection check failed");
+        if (!cancelled) {
           setServiceProviders(Array.isArray(data.providers) ? data.providers : []);
         }
       } catch {
         if (!cancelled) setServiceProviders([]);
+      } finally {
+        if (!cancelled) setProvidersChecked(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [auth?.user]);
+  }, [auth?.user, providerCheckAttempt]);
 
   const handleConnectSquare = useCallback(async () => {
     setConnecting(true);
@@ -463,7 +281,7 @@ export default function ConnectedServices() {
                 Connected systems
               </h1>
               <p className="mt-4 max-w-2xl text-[15px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-                Connect the live systems your assistants can act on. Square powers POS actions; knowledge, email, and databases expand what the assistant can answer and coordinate.
+                Give your assistant what it needs. Connect your venue, share useful knowledge, or bring in email and records.
               </p>
             </div>
             <div className="rounded-3xl border bg-white/70 p-4 shadow-sm" style={{ borderColor: "var(--vl-line)" }}>
@@ -476,32 +294,17 @@ export default function ConnectedServices() {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[14px] font-bold" style={{ color: "var(--color-vl-ink)" }}>
-                    Square adapter
+                    Square support
                   </p>
                   <p className="mt-0.5 text-[12px]" style={{ color: "var(--color-vl-ink-muted)" }}>
-                    {providerStatusText(squareProvider)}
+                    {!providersChecked ? "Checking availability" : squareProvider ? providerStatusText(squareProvider) : "Could not check availability"}
                   </p>
+                  {providersChecked && !squareProvider && <button type="button" className="mt-2 min-h-8 text-[12px] underline" onClick={() => setProviderCheckAttempt(n => n + 1)}>Try again</button>}
                 </div>
               </div>
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-semibold"
-              style={{
-                color: providerStatusTone(squareProvider) === "ok" ? "var(--color-vl-success)" : "rgba(138,99,24,0.95)",
-                borderColor: providerStatusTone(squareProvider) === "ok" ? "rgba(47,158,100,0.22)" : "rgba(138,99,24,0.22)",
-                background: providerStatusTone(squareProvider) === "ok" ? "rgba(47,158,100,0.08)" : "rgba(253,224,71,0.16)",
-              }}
-            >
-              {providerStatusTone(squareProvider) === "ok" ? (
-                <CheckCircle2 className="h-3 w-3" />
-              ) : (
-                <AlertTriangle className="h-3 w-3" />
-              )}
-              Square adapter: {providerStatusText(squareProvider)}
-            </span>
-          </div>
+
         </div>
 
         {errorMsg && (
@@ -536,7 +339,7 @@ export default function ConnectedServices() {
           </div>
         )}
 
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           {/* ── 1. Square POS ──────────────────────────────────────── */}
           <IntegrationSection
             icon={<Store className="h-4.5 w-4.5" />}
@@ -594,7 +397,7 @@ export default function ConnectedServices() {
                       </span>
                       {(() => {
                         // Reflect the real service-connection health instead of a
-                        // hardcoded "Live". A venue whose Square connection is
+                        // hardcoded "Live". A venue whose Square support is
                         // missing or not yet available must not read as connected.
                         const live = v.serviceConnectionStatus === "available" && !!v.squareLocationId;
                         return live ? (
@@ -632,7 +435,7 @@ export default function ConnectedServices() {
                   </div>
                   <button
                     onClick={() => {
-                      // Destructive: severs the Square connection and any assistants pointed at it.
+                      // Destructive: severs the Square support and any assistants pointed at it.
                       if (window.confirm(`Disconnect ${v.squareLocationName ?? v.name ?? "this venue"} from Square? Assistants using it will stop working until you reconnect.`)) {
                         deleteVenue.mutate(v.id);
                       }
@@ -867,8 +670,7 @@ function KnowledgeSection() {
       style={{ borderColor: "var(--vl-line)", boxShadow: "0 1px 2px var(--vl-line), 0 8px 24px -12px var(--vl-line)" }}
     >
       <p className="text-[14px] mb-6" style={{ color: "var(--color-vl-ink-muted)" }}>
-        Upload PDFs, Word docs, or paste text. The assistant will use <code className="rounded px-1" style={{ color: "var(--color-vl-ink)", background: "var(--vl-surface)" }}>search_knowledge</code> to
-        quote from these when relevant.
+        Upload PDFs, Word docs, or paste text. Your assistant can find and quote the information when you ask.
       </p>
 
       <div className="grid md:grid-cols-2 gap-4 mb-6">

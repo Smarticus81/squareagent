@@ -1,172 +1,83 @@
-import { useEffect, useRef } from "react";
 import { Link } from "wouter";
+import { ArrowRight, AudioLines, Check, Mic, Square, ShieldCheck } from "lucide-react";
 import { useVoycelabDemoRealtime, type DemoAgentState } from "@/hooks/use-voycelab-demo-realtime";
 import { Presence, type PresenceState } from "@/components/presence";
 
-/**
- * The landing page is the product: one presence you can talk to, a few
- * lines about what it does, and a way in. No feature grids, no screenshots.
- */
+const presenceState = (state: DemoAgentState): PresenceState =>
+  (["connecting", "listening", "thinking", "speaking", "error"].includes(state) ? state as PresenceState : "ready");
+
 export default function Landing() {
+  const demo = useVoycelabDemoRealtime();
+  const busy = demo.agentState === "connecting";
+  const lastAgent = [...demo.conversation].reverse().find(m => m.role !== "user")?.content;
+  const lastUser = [...demo.conversation].reverse().find(m => m.role === "user")?.content;
+  const status = busy ? "Connecting" : demo.agentState === "listening" ? "Listening to you" : demo.agentState === "speaking" ? "Nova is speaking" : demo.agentState === "thinking" ? "Taking care of it" : demo.agentState === "error" ? "Let's try again" : "A little space to try it";
+  function toggleDemo() { if (!busy) void (demo.isLive ? demo.disconnect() : demo.connect()); }
   return (
     <div className="vl-landing">
-      <Hero />
-      <Beliefs />
-      <HowItRuns />
-      <Closing />
-    </div>
-  );
-}
-
-function toPresence(state: DemoAgentState): PresenceState {
-  switch (state) {
-    case "connecting": return "connecting";
-    case "listening": return "listening";
-    case "thinking": return "thinking";
-    case "speaking": return "speaking";
-    case "error": return "error";
-    default: return "ready";
-  }
-}
-
-function Hero() {
-  const demo = useVoycelabDemoRealtime();
-  const live = demo.isLive;
-  const busy = demo.agentState === "connecting";
-  const state = toPresence(demo.agentState);
-  const lastAgent = [...demo.conversation].reverse().find((m) => m.role !== "user")?.content ?? null;
-  const lastUser = [...demo.conversation].reverse().find((m) => m.role === "user")?.content ?? null;
-  const ticketRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    ticketRef.current?.scrollTo({ top: ticketRef.current.scrollHeight, behavior: "smooth" });
-  }, [demo.order.length]);
-
-  const status =
-    demo.agentState === "connecting" ? "Connecting" :
-    demo.agentState === "listening" ? "Listening" :
-    demo.agentState === "thinking" ? "Working on it" :
-    demo.agentState === "speaking" ? "Speaking" :
-    demo.agentState === "error" ? "Needs attention" :
-    "Tap to talk to Nova";
-
-  return (
-    <section className="relative flex min-h-[calc(100svh-4rem)] flex-col items-center justify-center px-5 py-16 text-center sm:px-8">
-      <p className="vl-eyebrow vl-rise">An always-on assistant for venues</p>
-      <h1 className="vl-display vl-rise mt-5 max-w-3xl text-[clamp(2.4rem,6vw,4.6rem)]" style={{ animationDelay: "60ms" }}>
-        Talk to your venue.<br />
-        <em>It gets it done.</em>
-      </h1>
-      <p className="vl-rise mt-5 max-w-xl text-[16px] leading-7 sm:text-[17px]" style={{ color: "var(--color-vl-ink-muted)", animationDelay: "120ms" }}>
-        Tickets, stock, sales, open tabs: say it once and it happens in Square. It listens all night, so nobody has to touch a screen.
-      </p>
-
-      <div className="vl-rise mt-12 flex flex-col items-center gap-6" style={{ animationDelay: "200ms" }}>
-        <Presence
-          state={state}
-          stream={demo.assistantStream}
-          size={200}
-          label={live ? "Stop the demo" : "Start the demo"}
-          onClick={() => { if (busy) return; void (live ? demo.disconnect() : demo.connect()); }}
-        />
-        <p className="text-[12.5px] font-medium" style={{ color: "var(--color-vl-ink-faint)" }}>
-          {status}
-        </p>
-        <div className="flex min-h-16 max-w-lg flex-col items-center gap-2">
-          {lastUser && <p className="text-[14px]" style={{ color: "var(--color-vl-ink-faint)" }}>{lastUser}</p>}
-          {demo.partialTranscript.trim() && <p className="text-[14px]" style={{ color: "var(--color-vl-ink-faint)", opacity: 0.6 }}>{demo.partialTranscript}</p>}
-          {lastAgent ? (
-            <p className="text-[20px] leading-snug" style={{ color: "var(--color-vl-ink)" }}>{lastAgent}</p>
-          ) : (
-            !live && (
-              <p className="text-[15px]" style={{ color: "var(--color-vl-ink-muted)" }}>
-                Try “add two Old Fashioneds” or “what are we low on?”
-              </p>
-            )
-          )}
-          {demo.error && <p className="text-[13px]" style={{ color: "var(--color-vl-danger)" }}>{demo.error}</p>}
+      <section className="zen-hero" aria-labelledby="hero-title">
+        <div className="vl-rise"><span className="vl-chip"><span className="h-1.5 w-1.5 rounded-full bg-vl-success" /> More presence. Less screen.</span></div>
+        <h1 id="hero-title" className="vl-display vl-rise mx-auto mt-7 max-w-3xl text-[clamp(2.8rem,6.5vw,5.4rem)]" style={{ animationDelay: "60ms" }}>A quieter way<br />to <em>run the room.</em></h1>
+        <p className="vl-rise mx-auto mt-6 max-w-[400px] text-[15px] leading-7 text-vl-ink-muted" style={{ animationDelay: "120ms" }}>Your voice. A capable assistant. Orders, stock and the day's numbers, handled in the flow of service.</p>
+        <div className="vl-rise mt-7 flex flex-wrap items-center justify-center gap-3" style={{ animationDelay: "180ms" }}>
+          <Link href="/signup" className="vl-btn-primary">Find your flow <ArrowRight size={15} /></Link>
+          <a href="#voice-space" className="vl-btn-ghost">Meet your assistant <AudioLines size={16} /></a>
         </div>
+        <p className="mt-4 text-[11px] text-vl-ink-muted">14 days on us · no card needed</p>
 
-        {demo.order.length > 0 && (
-          <div ref={ticketRef} className="vl-rise w-full max-w-sm rounded-2xl border px-4 py-3 text-left" style={{ borderColor: "var(--vl-line)", background: "var(--vl-surface)" }}>
-            {demo.order.map((item) => (
-              <div key={item.name} className="flex justify-between gap-3 py-1 text-[14px]" style={{ color: "var(--color-vl-ink-soft)" }}>
-                <span>{item.quantity} × {item.name}</span>
-                <span style={{ color: "var(--color-vl-ink)" }}>${(item.price * item.quantity).toFixed(2)}</span>
+        <div id="voice-space" className="zen-voice-space vl-rise" style={{ animationDelay: "240ms" }}>
+          <div className="zen-space-top"><span className="flex items-center gap-2"><AudioLines size={15} /> THE VOICE SPACE</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-vl-success" /> Demo venue</span></div>
+          <div className="zen-demo-stage">
+            <div className="zen-demo-presence">
+              <Presence state={presenceState(demo.agentState)} stream={demo.assistantStream} size={154} label={busy ? "Connecting to Nova" : demo.isLive ? "End conversation with Nova" : "Start a conversation with Nova"} onClick={toggleDemo} />
+              <span className="zen-demo-status" role="status"><i />{status}</span>
+            </div>
+            <div className="zen-demo-copy">
+              <p className="vl-eyebrow">Meet Nova</p>
+              <h2 className="mt-3 text-[26px] font-normal tracking-[-.04em]">Say it naturally.</h2>
+              <p className="mt-3 text-[13px] leading-6 text-vl-ink-muted">Tap the light and try a real conversation in our demo bar.</p>
+              <div className="mt-5">
+                <p className="zen-example">“Two Old Fashioneds, please.”</p>
+                <p className="zen-example">“What are we running low on?”</p>
               </div>
-            ))}
-            <div className="mt-2 flex justify-between border-t pt-2 text-[14px]" style={{ borderColor: "var(--vl-line)", color: "var(--color-vl-ink-muted)" }}>
-              <span>Total</span>
-              <strong style={{ color: "var(--color-vl-ink)" }}>${demo.orderTotal.toFixed(2)}</strong>
+              <button type="button" className={demo.isLive ? "vl-btn-outline mt-3" : "vl-btn-primary mt-3"} onClick={toggleDemo} disabled={busy}>
+                {demo.isLive ? <Square size={12} /> : <Mic size={14} />}{busy ? "Connecting…" : demo.isLive ? "End conversation" : "Try a conversation"}
+              </button>
             </div>
           </div>
-        )}
-      </div>
+          {(lastUser || lastAgent || demo.partialTranscript || demo.error) && <div className="mx-auto mb-6 max-w-xl space-y-2 border-t pt-5" style={{ borderColor: "var(--vl-line)" }} aria-live="polite">
+            {(demo.partialTranscript || lastUser) && <p className="text-[13px] text-vl-ink-muted">{demo.partialTranscript || lastUser}</p>}
+            {lastAgent && <p className="text-[18px] leading-7">{lastAgent}</p>}
+            {demo.error && <p role="alert" className="text-[13px] text-vl-danger">{demo.error}</p>}
+          </div>}
+          {demo.order.length > 0 && <div className="mx-auto mb-5 max-w-sm rounded-2xl bg-white p-5 text-left">
+            <p className="vl-eyebrow mb-3">Your demo ticket</p>
+            {demo.order.map(item => <div key={item.name} className="lx-ticket-row"><span>{item.quantity} × {item.name}</span><span>${(item.price * item.quantity).toFixed(2)}</span></div>)}
+            <div className="mt-3 flex justify-between text-[14px]"><span>Total</span><strong>${demo.orderTotal.toFixed(2)}</strong></div>
+          </div>}
+          <div className="zen-bottom-note"><ShieldCheck size={13} /> A practice space. Your real venue stays untouched.</div>
+        </div>
+        <p className="mt-8 flex items-center justify-center gap-2 text-[12px] text-vl-ink-muted"><span className="inline-grid h-4 w-4 place-items-center rounded-[4px] border border-current"><span className="h-1.5 w-1.5 rounded-[1px] border border-current" /></span> Made to work with Square</p>
+      </section>
 
-      <div className="vl-rise mt-14 flex flex-col items-center gap-3 sm:flex-row" style={{ animationDelay: "280ms" }}>
-        <Link href="/signup" className="vl-btn-primary min-w-40 justify-center px-6 py-3 text-[15px]">Start free</Link>
-        <Link href="/pricing" className="vl-btn-ghost min-w-40 justify-center px-6 py-3 text-[15px]">See pricing</Link>
-      </div>
-      <p className="mt-4 text-[12.5px]" style={{ color: "var(--color-vl-ink-faint)" }}>14 days free · no card · works with Square</p>
-    </section>
-  );
-}
+      <section className="zen-section" id="how-it-works" aria-labelledby="flow-title">
+        <div className="zen-section-heading">
+          <div><p className="vl-eyebrow mb-4">Less between you and your work</p><h2 id="flow-title" className="vl-section-heading">Stay with your people.<br /><em>We'll handle the details.</em></h2></div>
+          <p className="max-w-sm text-[14px] leading-7 text-vl-ink-muted">From the first order to the last count, your assistant works with the systems you already use. Just ask, check, and carry on.</p>
+        </div>
+        {[
+          ["01", "Make a little introduction.", "Name your assistant. Choose a voice that feels at home, and connect your Square venue."],
+          ["02", "Speak in your own words.", "Build a ticket, check stock, or ask how the night is going. Interrupt and correct naturally."],
+          ["03", "Keep the room moving.", "See what happened at a glance. Review important actions before they go through. Stay in control."],
+        ].map(([number, title, copy]) => <div className="zen-step" key={number}><span className="zen-step-num">{number}</span><h3 className="text-[21px] font-normal tracking-tight">{title}</h3><p className="text-[14px] leading-7 text-vl-ink-muted">{copy}</p></div>)}
+      </section>
 
-function Beliefs() {
-  const lines = [
-    { k: "Always on", v: "It waits for its name. Say it from across the bar and it's there, no tapping, no unlocking." },
-    { k: "Runs the room", v: "Builds tickets, sends them to the terminal, counts stock, pulls the night's numbers. All in Square, all by voice." },
-    { k: "Nothing to learn", v: "No menus to memorise. If you can ask a good bartender, you can ask VoyceLab." },
-  ];
-  return (
-    <section className="border-t px-5 py-20 sm:px-8" style={{ borderColor: "var(--vl-line)" }}>
-      <div className="mx-auto grid max-w-5xl gap-10 md:grid-cols-3">
-        {lines.map((l) => (
-          <div key={l.k}>
-            <p className="text-[17px] font-medium" style={{ color: "var(--color-vl-ink)" }}>{l.k}</p>
-            <p className="mt-2 text-[15px] leading-7" style={{ color: "var(--color-vl-ink-muted)" }}>{l.v}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function HowItRuns() {
-  const moments = [
-    ["“Hey Nova, two Old Fashioneds and a Guinness.”", "Added 2 × Old Fashioned, 1 × Guinness"],
-    ["“Send it.”", "Sent the ticket to Square"],
-    ["“What are we low on?”", "Ran the low stock report"],
-    ["“How did we do tonight?”", "Ran today's sales summary"],
-  ];
-  return (
-    <section className="border-t px-5 py-20 sm:px-8" style={{ borderColor: "var(--vl-line)" }}>
-      <div className="mx-auto max-w-3xl">
-        <p className="vl-eyebrow">A night with VoyceLab</p>
-        <ol className="mt-8 flex flex-col">
-          {moments.map(([said, did]) => (
-            <li key={said} className="grid gap-1 border-b py-5 md:grid-cols-[1.2fr_1fr] md:gap-8" style={{ borderColor: "var(--vl-line)" }}>
-              <p className="text-[18px] leading-snug" style={{ color: "var(--color-vl-ink)" }}>{said}</p>
-              <p className="flex items-center gap-2 text-[14px]" style={{ color: "var(--color-vl-ink-muted)" }}>
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--color-vl-success)" }} />
-                {did}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
-}
-
-function Closing() {
-  return (
-    <section className="border-t px-5 py-24 text-center sm:px-8" style={{ borderColor: "var(--vl-line)" }}>
-      <h2 className="vl-display mx-auto max-w-2xl text-[clamp(2rem,4.5vw,3.4rem)]">Give the venue a voice it answers to.</h2>
-      <p className="mx-auto mt-4 max-w-xl text-[15px] leading-7" style={{ color: "var(--color-vl-ink-muted)" }}>
-        Connect Square, name your assistant, and leave it running on any phone or tablet behind the bar.
-      </p>
-      <Link href="/signup" className="vl-btn-primary mt-8 inline-flex min-w-44 justify-center px-7 py-3.5 text-[15px]">Start free</Link>
-    </section>
+      <section className="mx-5 mb-10 rounded-[32px] bg-[#EAF0E4] px-6 py-20 text-center sm:mx-8">
+        <p className="vl-eyebrow">Room to breathe</p><h2 className="vl-section-heading mx-auto mt-5 max-w-xl">Good service starts<br />with being present.</h2>
+        <p className="mx-auto mt-5 max-w-sm text-[14px] leading-7 text-vl-ink-muted">Bring a little ease to your next shift. Your assistant is ready when you are.</p>
+        <Link href="/signup" className="vl-btn-primary mt-7">Create your assistant <ArrowRight size={15} /></Link>
+        <p className="mt-5 flex items-center justify-center gap-2 text-[11px] text-vl-ink-muted"><Check size={12} /> No new hardware. Any phone, tablet or browser.</p>
+      </section>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useVoicePreview } from "@/hooks/use-voice-preview";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, Loader2, Pause, Play, Volume2 } from "lucide-react";
 
@@ -18,7 +18,6 @@ const BAR_DELAYS = [0, 0.18, 0.09, 0.27, 0.14];
  */
 export function VoiceCard({
   voice,
-  sampleLine,
   selected,
   onSelect,
 }: {
@@ -28,88 +27,25 @@ export function VoiceCard({
   onSelect: () => void;
 }) {
   const reduced = useReducedMotion();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playState, setPlayState] = useState<"idle" | "loading" | "playing" | "error">("idle");
-
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-      if (audioRef.current) audioRef.current.src = "";
-      window.speechSynthesis?.cancel();
-    };
-  }, []);
-
-  async function toggleSample(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (playState === "playing") {
-      audioRef.current?.pause();
-      window.speechSynthesis?.cancel();
-      setPlayState("idle");
-      return;
-    }
-    setPlayState("loading");
-    try {
-      const url = `/api/v1/voice-pipelines/openai_realtime_webrtc/sample?voice=${encodeURIComponent(voice.id)}`;
-      const token = localStorage.getItem("voycelab_token") || "";
-      const res = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objectUrl);
-      audio.onended = () => {
-        URL.revokeObjectURL(objectUrl);
-        setPlayState("idle");
-      };
-      audio.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        setPlayState("error");
-      };
-      audioRef.current = audio;
-      await audio.play();
-      setPlayState("playing");
-    } catch {
-      fallbackBrowserVoice();
-    }
-  }
-
-  function fallbackBrowserVoice() {
-    if (!window.speechSynthesis) {
-      setPlayState("error");
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(sampleLine);
-    utterance.rate = 1.05;
-    utterance.onend = () => setPlayState("idle");
-    utterance.onerror = () => setPlayState("error");
-    const voices = window.speechSynthesis.getVoices();
-    const en = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
-    if (en.length > 0) utterance.voice = en[0];
-    window.speechSynthesis.speak(utterance);
-    setPlayState("playing");
-  }
+  const { state: playState, toggle } = useVoicePreview("openai_realtime_webrtc", voice.id);
+  function toggleSample(e: React.MouseEvent) { e.stopPropagation(); void toggle(); }
 
   const isPlaying = playState === "playing";
 
   return (
-    <motion.button
-      type="button"
-      onClick={onSelect}
+    <motion.div
       whileHover={reduced ? undefined : { y: -2 }}
       whileTap={reduced ? undefined : { scale: 0.985 }}
       className="vl-card relative flex w-full items-center gap-4 p-4 text-left sm:p-5"
       style={{
-        borderColor: selected ? "rgba(255,122,77,0.55)" : "var(--vl-line)",
+        borderColor: selected ? "#789574" : "var(--vl-line)",
         background: selected
-          ? "linear-gradient(160deg, #FFF0EA, #FFFFFF)"
+          ? "#EAF0E4"
           : undefined,
         boxShadow: selected
-          ? "0 1px 0 rgba(244,243,240,0.06) inset, 0 14px 34px -22px rgba(229, 79, 45, 0.5)"
+          ? "none"
           : undefined,
       }}
-      aria-pressed={selected}
     >
       {/* Selection tick */}
       <motion.span
@@ -123,22 +59,16 @@ export function VoiceCard({
       </motion.span>
 
       {/* Preview control */}
-      <span
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
+        disabled={playState === "loading"}
         aria-label={isPlaying ? `Stop ${voice.label} preview` : `Play ${voice.label} preview`}
         onClick={toggleSample}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggleSample(e as unknown as React.MouseEvent);
-          }
-        }}
         className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl transition-colors"
         style={{
           background: isPlaying ? "var(--color-vl-coral)" : "var(--color-vl-coral-tint)",
           color: isPlaying ? "var(--vl-surface-solid)" : "var(--color-vl-coral-deep)",
-          border: "1px solid rgba(229, 79, 45, 0.2)",
+          border: "1px solid var(--vl-line)",
         }}
       >
         {playState === "loading" ? (
@@ -150,9 +80,9 @@ export function VoiceCard({
         ) : (
           <Play className="h-4 w-4 translate-x-[1px]" />
         )}
-      </span>
+      </button>
 
-      <span className="min-w-0 flex-1">
+      <button type="button" onClick={onSelect} aria-pressed={selected} className="min-w-0 flex-1 text-left">
         <span className="flex items-center gap-2.5">
           <span className="text-[15px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>
             {voice.label}
@@ -165,7 +95,7 @@ export function VoiceCard({
                 className="w-[3px] rounded-full"
                 style={{
                   background: isPlaying
-                    ? "linear-gradient(180deg, #FF6B47, #7C6EF5)"
+                    ? "var(--color-vl-coral)"
                     : "var(--vl-line)",
                 }}
                 initial={false}
@@ -186,7 +116,8 @@ export function VoiceCard({
         <span className="mt-0.5 block text-[12.5px]" style={{ color: "var(--color-vl-ink-muted)" }}>
           {voice.tone} · {voice.gender}
         </span>
-      </span>
-    </motion.button>
+        {playState === "error" && <span role="status" className="mt-1 block text-[11px] text-vl-danger">Preview unavailable. Try again.</span>}
+      </button>
+    </motion.div>
   );
 }

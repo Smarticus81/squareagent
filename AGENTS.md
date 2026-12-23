@@ -4,7 +4,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 ## Project Overview
 
-VoyceLab -- a voice-powered POS operations platform for hospitality venues (bars, restaurants, event spaces). Users create voice assistants that connect to Square POS. Natural voice conversations turn into real actions -- adding items, running reports, counting stock, sending to terminal. Voice flow uses OpenAI's Realtime API via WebRTC (browser PWA), syncing operations live to Square.
+VoyceLab -- a voice-powered POS operations platform for hospitality venues (bars, restaurants, event spaces). Users create voice assistants that connect to Square POS. Natural voice conversations turn into real actions -- adding items, running reports, counting stock, sending to terminal. Voice flow defaults to OpenAI GPT-Live 1.2 via WebRTC, with GPT-Realtime 2.1 and Gemini Live 1 alternatives, syncing operations live to Square.
 
 ## Monorepo Structure
 
@@ -60,7 +60,7 @@ cd artifacts/api-server && npx tsx scripts/enable-pgvector.ts
 
 ## Architecture
 
-**Voice ordering flow**: PWA requests an ephemeral OpenAI token from `POST /api/realtime/session` (which also returns server-built instructions) -> establishes WebRTC RTCPeerConnection directly to OpenAI Realtime API -> user speaks -> OpenAI transcribes and triggers tool calls -> client POSTs tool execution to `POST /api/realtime/tools` -> API server executes Square operations via `square-helpers.ts` -> order synced to Square POS.
+**Voice ordering flow**: The PWA sends its SDP offer to `POST /api/realtime/session`. The server exchanges it with OpenAI using its private key and returns an SDP answer. `openai_realtime_webrtc` runs GPT-Live 1.2 with GPT-6 Luna Responses delegation; `openai_realtime_native` runs GPT-Realtime 2.1 with low reasoning effort. The client normalizes each wire protocol separately before POSTing business commands to `/api/realtime/tools`. Google profiles use Gemini Live 1 through `/api/realtime/gemini`; historical Google provider IDs resolve within Google, never to OpenAI. See `docs/voice-and-design-refresh.md` for verified provider sources, compatibility and rollout overrides.
 
 **Server is authoritative** for persona, confirmation policy, voice pipeline selection, noise-mode VAD settings, and tool gating. Clients are dumb terminals -- they never build their own instructions.
 
@@ -156,18 +156,16 @@ All plans have a 1.5x overage hard cap. Seven voice pipeline providers (LiveKit,
 - **Session Store** (`lib/session-store.ts`) -- in-memory + DB write-through for voice session state, survives server restarts
 - **Pino Logging** (`lib/logger.ts`) -- structured JSON logging via pino + pino-http; LOG_LEVEL env var
 
-## Landing Page Design System
+## Shared Design System
 
-The marketing site (`voycelab-landing`) uses a warm, hospitality-focused light theme.
+The marketing site, dashboard, setup, account screens and PWA use the light **Still** design: a warm canvas, sage ink, diffuse mineral color, restrained typography and a soft glass voice presence.
 
-**Visual identity**: Cream paper backgrounds, deep navy ink, coral accent, painterly watercolor washes. Serif display headlines (Fraunces), sans-serif body (Inter).
-
-**Key tokens** (defined in `lib/tokens.ts` and `index.css`):
-- Background: `#FBF7F1` (cream) / Ink: `#0E1B2C` (navy) / Accent: `#FF6B47` (coral)
-
-**Customer-facing language**: Say "assistant" not "agent". Say "commands" not "tools". Say "connected systems" not "APIs". Never expose technical internals in user-facing UI.
-
-**Landing demo**: Mock-bar demo backed by the mock connector (`/api/realtime/demo-bar-session`). Users talk to "Bev" and see a live order ticket update in real time. Same code path as production Square sync.
+- Canvas `#F8F9F5`, ink `#253C34`, primary action `#345440`.
+- Marketing/dashboard use DM Sans for UI and Manrope for display. PWA uses DM Sans.
+- Shared tokens and utilities live in each app's `index.css`. Keep visible keyboard focus, legible secondary text, reduced-motion handling and 44px touch controls.
+- Prefer inline disclosure for optional settings, a short primary path, and explicit microphone/session controls. Avoid decorative fake charts or dense card grids.
+- Customer-facing language: say “assistant”, “commands”, and “connected systems”. Technical details belong in admin/configuration views when they help a real choice.
+- The landing voice demo uses Nova in a sandbox bar with the actual conversation model and mock connected actions.
 
 ## Key Conventions
 

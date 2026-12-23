@@ -475,7 +475,7 @@ export function useVoycelabDemoRealtime() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ sdp: offerSdp, voice: "coral", speed: 1.05, mode: "bar" }),
+        body: JSON.stringify({ sdp: offerSdp, voice: "marin", speed: 1.05, mode: "bar" }),
       });
 
       if (!tokenRes.ok) {

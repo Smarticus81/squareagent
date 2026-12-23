@@ -108,8 +108,8 @@ const VENUE_TYPES: VenueType[] = [
 const DEFAULT_SAMPLE_LINE = "Hey, ready when you are. Two ranch waters and a Bud heavy?";
 
 const VOICES: VoiceChoice[] = [
-  { id: "verse", label: "Verse", tone: "Bright and quick", gender: "male" },
-  { id: "ballad", label: "Ballad", tone: "Smooth and unhurried", gender: "male" },
+  { id: "marin", label: "Marin", tone: "Warm and natural", gender: "recommended" },
+  { id: "cedar", label: "Cedar", tone: "Calm and grounded", gender: "rich" },
   { id: "ash", label: "Ash", tone: "Grounded, no nonsense", gender: "male" },
   { id: "coral", label: "Coral", tone: "Warm and welcoming", gender: "female" },
 ];
@@ -171,7 +171,7 @@ export default function Onboarding() {
   const [direction, setDirection] = useState(1);
   const [name, setName] = useState(persisted.name ?? "");
   const [venueTypeId, setVenueTypeId] = useState<string | null>(persisted.venueTypeId ?? null);
-  const [voice, setVoice] = useState(persisted.voice ?? "verse");
+  const [voice, setVoice] = useState(persisted.voice ?? "marin");
 
   /* Square OAuth state */
   const [squareOAuthClaim, setSquareOAuthClaim] = useState<string | null>(null);

@@ -1,3 +1,4 @@
+import { Settings2, ReceiptText, Mic, CircleStop } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVoiceAgent, type AgentState, type OrderCommand } from "@/contexts/VoiceAgentContext";
 import { useOrder } from "@/contexts/OrderContext";
@@ -365,7 +366,7 @@ export default function App() {
 
   return (
     <div className={`surface is-${state}`}>
-      <header className="status" aria-live="polite">
+      <div className="surface-top"><a className="surface-brand" href="/assistants">VoyceLab</a><header className="status" aria-live="polite">
         <span className="status-dot" aria-hidden="true" />
         <span className="status-text">{sessionVerified && !bootChecking ? `${name} · ${status}` : status}</span>
         {sessionUsage && sessionUsage.risk !== "ok" && (
@@ -377,9 +378,10 @@ export default function App() {
               : `Overage minutes · ${sessionUsage.used} used of ${sessionUsage.limit} included`}
           </span>
         )}
-      </header>
+      </header></div>
 
       <main className="stage">
+        <p className="stage-name">{name}</p>
         <Presence state={state} remoteStream={remoteStream} onTap={handleTap} label={status} />
 
         <div className="words">
@@ -396,11 +398,11 @@ export default function App() {
         </div>
 
         {pendingConfirmation && (
-          <div className="confirm" role="alertdialog" aria-live="assertive">
-            <p>{pendingConfirmation.prompt || `${commandLabel(pendingConfirmation.tool_name)}?`}</p>
+          <div className="confirm" role="alertdialog" aria-labelledby="confirmation-prompt" aria-live="assertive">
+            <p id="confirmation-prompt">{pendingConfirmation.prompt || `${commandLabel(pendingConfirmation.tool_name)}?`}</p>
             <div className="row">
-              <button type="button" className="btn primary" onClick={confirmPending}>Yes, do it</button>
-              <button type="button" className="btn ghost" onClick={denyPending}>No</button>
+              <button type="button" className="btn primary" onClick={confirmPending}>Confirm action</button>
+              <button type="button" className="btn ghost" onClick={denyPending}>Cancel</button>
             </div>
           </div>
         )}
@@ -418,16 +420,15 @@ export default function App() {
           </ol>
         )}
         <div className="foot-row">
-          {itemCount > 0 && assistantKind === "venue" ? (
-            <button type="button" className="ticket-pill" onClick={() => openSheet("ticket")}>
-              <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span>
-              <strong>${total.toFixed(2)}</strong>
-            </button>
-          ) : <span />}
-          <button type="button" className="more" aria-label="Open ticket and settings" onClick={() => openSheet(sessionVerified && assistantKind === "venue" ? "ticket" : "settings")}>
-            <span /><span /><span />
+          <button type="button" className="foot-action" onClick={() => openSheet(assistantKind === "venue" ? "ticket" : "settings")}>
+            <ReceiptText />{assistantKind === "venue" ? (itemCount > 0 ? `${itemCount} items · $${total.toFixed(2)}` : "Your ticket") : "Workspace"}
           </button>
+          <button type="button" className="foot-action" disabled={bootChecking || agentState === "connecting"} onClick={() => { if (live) onShutdown(); else void handleTap(); }}>
+            {live ? <CircleStop /> : <Mic />}{live ? "End conversation" : "Talk now"}
+          </button>
+          <button type="button" className="foot-action" onClick={() => openSheet("settings")}><Settings2 />Settings</button>
         </div>
+        <p className="privacy-note">{live ? "Microphone on · you can interrupt naturally" : mode === "wake_word" ? "Listening locally for your wake phrase" : "Microphone off · ready when you are"}</p>
       </footer>
 
       <Sheet

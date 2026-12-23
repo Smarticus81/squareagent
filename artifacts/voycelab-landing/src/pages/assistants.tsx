@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { rememberIntendedPath } from "@/lib/post-login-redirect";
@@ -72,7 +72,8 @@ export default function Assistants() {
 
   return (
     <div className="vl-page-shell flex flex-1 flex-col px-5 pb-24 pt-10 sm:px-8">
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
+        <div className="zen-workspace-head"><div><p className="vl-eyebrow">Your workspace</p><h1 className="vl-display mt-2 text-[30px]">A little room to focus.</h1></div><Link href="/assistants/new" className="vl-btn-outline">New assistant <span aria-hidden="true">+</span></Link></div>
         {(venuesError || profilesError) && (
           <p className="mb-6 rounded-2xl border px-4 py-3 text-[13px]" style={{ color: "var(--color-vl-danger)", borderColor: "rgba(255,107,107,0.22)", background: "rgba(255,107,107,0.08)" }}>
             {venuesError?.message ?? profilesError?.message}
@@ -85,7 +86,7 @@ export default function Assistants() {
           <section className="flex flex-1 flex-col items-center justify-center py-10 text-center">
             <Presence state={primary.ready ? "ready" : "dormant"} size={180} label={primary.name} onClick={() => { void launch(primary); }} />
             <p className="vl-eyebrow mt-10">{primary.venue}</p>
-            <h1 className="vl-display mt-3 text-[clamp(2rem,5vw,3.2rem)]">{primary.name}</h1>
+            <h2 className="vl-display mt-3 text-[clamp(2rem,5vw,3.2rem)]">{primary.name}</h2>
             <p className="mt-3 text-[15px]" style={{ color: "var(--color-vl-ink-muted)" }}>
               {primary.ready
                 ? <>Wakes to <span style={{ color: "var(--color-vl-ink)" }}>“{primary.wakePhrase}”</span>{primary.hasSquare ? " · connected to Square" : ""}</>
@@ -145,6 +146,11 @@ export default function Assistants() {
           </section>
         )}
 
+        <nav className="zen-checklist" aria-label="Workspace setup">
+          <Link href="/services"><span>{defaultVenue ? "✓" : "1"}</span>Connect your venue</Link>
+          <Link href={primary ? `/assistants/edit/${primary.id}` : "/onboarding"}><span>{primary ? "✓" : "2"}</span>Make it yours</Link>
+          <Link href="/assistants"><span>3</span>Start a conversation</Link>
+        </nav>
         {others.length > 0 && (
           <section className="mt-6 border-t pt-6" style={{ borderColor: "var(--vl-line)" }}>
             <p className="vl-eyebrow mb-3">Other assistants</p>
@@ -177,7 +183,7 @@ function EmptyState({ onGuided, onCreate }: { onGuided: () => void; onCreate: ()
   return (
     <section className="flex flex-1 flex-col items-center justify-center py-10 text-center">
       <Presence state="dormant" size={160} label="No assistant yet" onClick={onGuided} />
-      <h1 className="vl-display mt-10 text-[clamp(2rem,5vw,3rem)]">Give your venue a voice.</h1>
+      <h2 className="vl-display mt-10 text-[clamp(2rem,5vw,3rem)]">Give your venue a voice.</h2>
       <p className="mt-3 max-w-md text-[15px] leading-7" style={{ color: "var(--color-vl-ink-muted)" }}>
         Name your assistant, connect Square, pick a voice. About three minutes.
       </p>
