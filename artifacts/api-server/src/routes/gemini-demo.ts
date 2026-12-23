@@ -76,6 +76,9 @@ function startDemo(client: WebSocket) {
       capabilityProfile: "live_1",
       thinkingLevel: "minimal",
       silenceDurationMs: 240,
+      // In-memory tools finish synchronously. Continue the same turn with
+      // their result instead of starting a second turn for the confirmation.
+      toolBehavior: "BLOCKING",
       tools: MOCK_BAR_TOOLS,
       instructions: MOCK_BAR_PERSONA + `
 Use a warm, lively voice, an easy smile in your tone and a quick, relaxed cadence. Give the drink name a little emphasis. Listen first, then respond in the guest's language. Pause for their next order instead of filling silence. If they cut in, drop the previous sentence and follow their latest request.`,

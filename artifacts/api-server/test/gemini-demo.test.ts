@@ -50,6 +50,7 @@ describe("public Nova demo", () => {
     expect(setup.model).toBe("models/gemini-live-1");
     expect(setup.realtimeInputConfig.activityHandling).toBe("START_OF_ACTIVITY_INTERRUPTS");
     expect(setup.generationConfig.thinkingConfig.thinkingLevel).toBe("MINIMAL");
+    for (const tool of setup.tools[0].functionDeclarations) expect(tool.behavior).toBe("BLOCKING");
     expect(setup.tools[0].functionDeclarations.map((t: { name: string }) => t.name)).toEqual([
       "add_item", "remove_item", "get_order", "clear_order", "submit_order", "search_menu",
     ]);

@@ -234,6 +234,7 @@ export class GoogleGeminiLiveAdapter implements VoicePipelineAdapter {
  * `name`, `description`, `parameters` keys — so this is a 1:1 pass-through.
  */
 export interface GeminiFunctionDeclaration {
+  behavior?: "BLOCKING" | "NON_BLOCKING";
   name: string;
   description: string;
   parameters: Record<string, unknown>;
@@ -278,9 +279,11 @@ export function toolDefinitionsToGeminiTools(
     description?: string;
     parameters?: unknown;
   }>,
+  behavior?: GeminiFunctionDeclaration["behavior"],
 ): { functionDeclarations: GeminiFunctionDeclaration[] }[] {
   const decls: GeminiFunctionDeclaration[] = definitions.map((t) => ({
     name: t.name,
+    ...(behavior ? { behavior } : {}),
     description: t.description ?? "",
     parameters: toGeminiSchema(t.parameters),
   }));
@@ -313,6 +316,7 @@ export interface GeminiSetupOptions {
   voiceName?: string;
   noiseMode?: NoiseMode;
   silenceDurationMs?: number;
+  toolBehavior?: GeminiFunctionDeclaration["behavior"];
 }
 
 function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined, silenceDurationMs = 320): Record<string, unknown> {
@@ -365,7 +369,7 @@ export function buildGeminiLiveSetupMessage(opts: GeminiSetupOptions): Record<st
     model: `models/${opts.modelId}`,
     generationConfig,
     systemInstruction: geminiSystemInstruction(opts.instructions),
-    ...(opts.tools.length ? { tools: toolDefinitionsToGeminiTools(opts.tools) } : {}),
+    ...(opts.tools.length ? { tools: toolDefinitionsToGeminiTools(opts.tools, opts.toolBehavior) } : {}),
     realtimeInputConfig: geminiRealtimeInputConfig(opts.noiseMode, opts.silenceDurationMs),
     // The Live WebSocket AudioTranscriptionConfig currently has no fields.
     // Keep languageCodes in VoyceLab config/handshake for future provider
