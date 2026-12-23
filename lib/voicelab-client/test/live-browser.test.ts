@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { closeLiveChannel, createLiveOffer } from "../src/live-browser";
+import { closeLiveChannel, createLiveOffer, observeLivePlayback } from "../src/live-browser";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it("waits for ICE candidates and returns the complete local SDP", async () => {
   const peer = Object.assign(new EventTarget(), {
@@ -43,4 +43,35 @@ it("bounds graceful shutdown when finalization is missing", async () => {
   await vi.advanceTimersByTimeAsync(1);
   await closing;
   expect(closed).toBe(true);
+});
+
+it("mutes WebRTC immediately on tap, monitors the stream and restores the next utterance", () => {
+  vi.useFakeTimers({ toFake: ["performance", "setInterval", "clearInterval"] });
+  let amplitude = 0.2;
+  const mute = vi.fn();
+  const speaking = vi.fn();
+  const close = vi.fn();
+  vi.stubGlobal("AudioContext", class {
+    resume = vi.fn();
+    close = close;
+    createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() }; }
+    createAnalyser() { return { getFloatTimeDomainData: (array: Float32Array) => array.fill(amplitude) }; }
+  });
+  const monitor = observeLivePlayback({} as MediaStream, speaking, mute);
+  vi.advanceTimersByTime(80);
+  expect(speaking).toHaveBeenLastCalledWith(true);
+  monitor.interrupt();
+  expect(mute).toHaveBeenLastCalledWith(true);
+  expect(speaking).toHaveBeenLastCalledWith(false);
+  vi.advanceTimersByTime(400);
+  expect(mute).toHaveBeenCalledTimes(1);
+  amplitude = 0;
+  vi.advanceTimersByTime(200);
+  expect(mute).toHaveBeenLastCalledWith(false);
+  amplitude = 0.2;
+  vi.advanceTimersByTime(40);
+  expect(speaking).toHaveBeenLastCalledWith(true);
+  monitor.stop();
+  expect(close).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
 });

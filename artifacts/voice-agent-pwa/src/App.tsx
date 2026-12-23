@@ -273,7 +273,10 @@ export default function App() {
       return;
     }
     if (mode === "idle" || mode === "shutdown") {
-      if (!micGranted) {
+      // Tap mode opens the real stream in connect(). Probing first opens
+      // the device twice, which is especially slow on Bluetooth headsets.
+      setMicError(null);
+      if (wakeWordAvailable && !micGranted) {
         if (!navigator.mediaDevices?.getUserMedia) { setMicError("No microphone access. Open this on HTTPS or localhost."); return; }
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });

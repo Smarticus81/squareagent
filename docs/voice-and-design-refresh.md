@@ -31,8 +31,10 @@ The Square index marks November 18 as latest. A search result mentioning Decembe
 
 - Direct WebRTC avoids an extra media relay hop in the recommended browser path.
 - Relay capture uses AudioWorklet on the audio thread with **20 ms frames**, replacing 2048-sample ScriptProcessor buffers (**128 ms at 16 kHz**). Older webviews use a 512-sample fallback. Actual device sample rate is forwarded for resampling.
-- Standard Google turn detection uses 500 ms of silence; loud mode retains a conservative boundary. Overly aggressive thresholds clip natural phrases.
+- Gemini uses 320 ms of silence in standard mode, 500 ms in tap mode and 1100 ms in loud mode. These are turn detection settings. Check natural pauses and speech onset with the target microphone.
 - Realtime GA events are normalized separately from Live events. Completed tool batches continue once; duplicate tool dispatch is ignored.
+- A Gemini interruption flushes queued audio with a 5 ms fade. A tap discards the rest of the current generation. WebRTC taps mute playback locally while the remote stream settles. The microphone stays open for corrections.
+- Gemini starts before a cold Square read completes. The server blocks order entry until it installs the current menu with a context update.
 - Gemini readiness checks the actual Live model, with bounded timeouts and cached results, rather than text-generation access.
 - Auditions use the selected conversation model. A failed audition displays an error instead of substituting a browser voice.
 - Server authorization, tenant checks, plan gating, usage caps, confirmation tokens and command execution remain authoritative.
@@ -76,10 +78,13 @@ pnpm --dir artifacts/api-server test
 pnpm --dir lib/voicelab-core test
 pnpm --dir lib/voicelab-client test
 pnpm --dir artifacts/api-server smoke:gemini-relay
+CHROME_PATH=/path/to/chrome pnpm --dir artifacts/voice-agent-pwa smoke:browser-voice-relays
 ```
+
+The relay tests use simulated providers and synthetic input. The browser test uses real Web Audio, measures silence after a tap and a provider interruption, and checks that a new reply plays. For a live check, use a dedicated test workspace without real payment or customer connections. Start a long spoken answer, interrupt it with a one-word correction, then verify the correction is heard and no old audio returns. Measure from the end of speech to first audible playback and from interruption onset to silence. Repeat and listen to the phrasing before judging latency or expression. A ready web server only checks configuration and database access.
 
 In credentialed staging, run the existing `check:live-voice-providers` and `check:live-voice-turns` scripts, then test all three voice modes with real microphones: startup, interruption, corrections, confirm/cancel, reconnect, Square ticket settlement and loud environments. Compare first-audio and completed-command timings. Use model/API overrides for compatible versions; restore the previous commit when rolling back to a different protocol generation.
 
 The development workspace has no real provider, database or Square credentials. Unit tests, offline relay checks and browser fixtures cannot establish production voice quality, regional latency or payment interoperability.
 
-Recorded workspace checks: 116 unit/protocol tests; offline adapter and Gemini relay smoke checks; complete Railway build; production CJS startup and both frontend subpaths. Build tooling used pinned pnpm 9.15.9 on the selected environment’s Node 24.22.3; the repository continues to declare Node 22. Browser checks use isolated authenticated fixtures, not real accounts.
+Recorded workspace checks: 122 unit/protocol tests; offline adapter and Gemini relay smoke checks; complete Railway build; production CJS startup and both frontend subpaths. Build tooling used pinned pnpm 9.15.9 on the selected environment’s Node 24.22.3; the repository continues to declare Node 22. Browser checks use isolated authenticated fixtures, not real accounts.

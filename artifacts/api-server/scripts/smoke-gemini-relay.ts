@@ -10,7 +10,7 @@
  *      (regression check: early mic audio must be queued, not sent).
  *   3. After the ack, queued client audio arrives as 16 kHz realtimeInput.
  *   4. An upstream toolCall is executed server-side and answered with a
- *      toolResponse (search_menu against the catalog from x.context_update).
+ *      toolResponse (search_menu against a delayed Square catalog).
  *   5. Upstream serverContent (audio + transcriptions + turnComplete) is
  *      translated into Realtime-style events for the client.
  *
@@ -54,6 +54,10 @@ async function main(): Promise<void> {
   await new Promise<void>((resolve) => upstreamServer.once("listening", resolve));
   process.env.GEMINI_LIVE_ENDPOINT_OVERRIDE = `ws://127.0.0.1:${listeningPort(upstreamServer)}`;
 
+  // No real Square requests. Hold the response until the provider starts.
+  const square = deferred<Response>();
+  globalThis.fetch = () => square.promise;
+  const menuUpdate = deferred<string>();
   const setupReceived = deferred<Record<string, unknown>>();
   const audioReceived = deferred<Record<string, unknown>>();
   const toolResponseReceived = deferred<Record<string, unknown>>();
@@ -74,6 +78,11 @@ async function main(): Promise<void> {
         earlyMessagesAfterSetup += 1;
         return;
       }
+      if (event.contextUpdate) {
+        const update = event.contextUpdate as {systemInstruction: {parts: Array<{text: string}>}};
+        menuUpdate.resolve(update.systemInstruction.parts[0].text);
+        return;
+      }
       if (event.realtimeInput) {
         audioReceived.resolve(event.realtimeInput as Record<string, unknown>);
         return;
@@ -88,6 +97,7 @@ async function main(): Promise<void> {
   // ── Relay under test, exposed on a local client-facing WS server ──────────
   const ctx: RelayCtx = {
     userId: 42,
+    userRole: "owner",
     organizationId: "org_smoke",
     venueId: 7,
     agentProfileId: "profile_smoke",
@@ -144,7 +154,13 @@ async function main(): Promise<void> {
   }));
 
   // 1. Relay must send a well-formed setup first.
-  const setup = await withTimeout(setupReceived.promise, "upstream setup message");
+  const setup = await Promise.race([
+    setupReceived.promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Blocked by cold catalog")), 1200)),
+  ]);
+  const initial = (setup.systemInstruction as { parts: Array<{ text: string }> }).parts[0].text;
+  assert.match(initial, /MENU NOT AVAILABLE/);
+  assert.doesNotMatch(initial, /Margarita: \$12/);
 
   // Send mic audio squarely inside the setup-sent-but-not-acked window,
   // where the pre-fix relay forwarded it upstream immediately.
@@ -180,6 +196,17 @@ async function main(): Promise<void> {
   assert.equal(audio.data, pcmBase64, "16 kHz input must pass through without resampling");
   console.log("PASS audio: queued mic audio flushed upstream at 16 kHz");
 
+  square.resolve(Response.json({ objects: [{
+    type: "ITEM", id: "item_1", item_data: { name: "Margarita", variations: [{
+      id: "var_1", item_variation_data: { price_money: { amount: 1200 } },
+    }] },
+  }] }));
+  const updated = await withTimeout(menuUpdate.promise, "authoritative menu update");
+  assert.match(updated, /Margarita: \$12/);
+  assert.doesNotMatch(updated, /MENU NOT AVAILABLE/);
+  assert.match(updated, /Vary pitch/);
+  console.log("PASS cold start: live audio before Square, server menu supplied after setup");
+
   // 4. Upstream tool call executes server-side against the relay catalog.
   upstreamSocket!.send(JSON.stringify({
     toolCall: {
@@ -207,6 +234,28 @@ async function main(): Promise<void> {
   assert.equal(transcript.transcript, "One margarita coming up.");
   await withTimeout(responseDone.promise, "response.done for client");
   console.log("PASS downlink: serverContent translated to client audio/transcript/done events");
+
+  const beforeInterrupt = clientEvents.length;
+  upstreamSocket!.send(JSON.stringify({
+    serverContent: {
+      interrupted: true,
+      inputTranscription: { text: "Wait" },
+      modelTurn: { parts: [{ inlineData: { data: pcmBase64 } }] },
+    },
+  }));
+  upstreamSocket!.send(JSON.stringify({
+    serverContent: { modelTurn: { parts: [{ inlineData: { data: "AQI=" } }] }, turnComplete: true },
+  }));
+  await withTimeout(new Promise<void>(resolve => {
+    client.on("message", data => { if (JSON.parse(data.toString()).type === "response.done") resolve(); });
+  }), "first turn after interruption");
+  const afterInterrupt = clientEvents.slice(beforeInterrupt);
+  assert.deepEqual(afterInterrupt.map(event => event.type), [
+    "input_audio_buffer.speech_started", "conversation.item.input_audio_transcription.completed",
+    "response.audio.delta", "response.done",
+  ]);
+  assert.equal(afterInterrupt[2].delta, "AQI=");
+  console.log("PASS interruption: stop precedes transcript, stale audio discarded, next reply delivered");
 
   client.close();
   await new Promise((resolve) => setTimeout(resolve, 100));

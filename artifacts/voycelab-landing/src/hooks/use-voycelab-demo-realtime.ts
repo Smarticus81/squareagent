@@ -129,7 +129,7 @@ export function useVoycelabDemoRealtime() {
   const dcRef = useRef<RTCDataChannel | null>(null);
   const liveProtocolRef = useRef<LiveProtocol | null>(null);
   const liveCaptionsRef = useRef(new LiveCaptions());
-  const stopLivePlaybackRef = useRef<(() => void) | null>(null);
+  const playbackObserverRef = useRef<ReturnType<typeof observeLivePlayback> | null>(null);
   const sendLive = (raw: string) => { try { liveProtocolRef.current?.send(JSON.parse(raw)); } catch {} };
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const fallbackAudioCtxRef = useRef<AudioContext | null>(null);
@@ -191,8 +191,8 @@ export function useVoycelabDemoRealtime() {
     micTrackRef.current?.stop();
     setMicrophone(null);
     await closeLiveChannel(dcRef.current).catch(() => {});
-    stopLivePlaybackRef.current?.();
-    stopLivePlaybackRef.current = null;
+    playbackObserverRef.current?.stop();
+    playbackObserverRef.current = null;
     liveProtocolRef.current = null;
     isRunning.current = false;
     agentStateRef.current = "idle";
@@ -306,8 +306,8 @@ export function useVoycelabDemoRealtime() {
         case "session.closed":
           isRunning.current = false;
           setMicEnabled(false);
-          stopLivePlaybackRef.current?.();
-          stopLivePlaybackRef.current = null;
+          playbackObserverRef.current?.stop();
+          playbackObserverRef.current = null;
           pcRef.current?.getSenders().forEach(sender => sender.track?.stop());
           pcRef.current?.close();
           dcRef.current = null;
@@ -324,6 +324,7 @@ export function useVoycelabDemoRealtime() {
           // while "speaking" can only be residual echo — ignore it.
           if (fullDuplexRef.current && agentStateRef.current === "speaking") {
             sendLive(JSON.stringify({ type: "response.cancel" }));
+            playbackObserverRef.current?.interrupt();
             reopenMicNow();
           }
           setAs("listening");
@@ -429,11 +430,17 @@ export function useVoycelabDemoRealtime() {
         const ms = new MediaStream([...remoteAudioTracks]);
         setAssistantStream(ms);
         void routeRemotePlayback(audioEl, ms, fallbackAudioCtxRef);
-        stopLivePlaybackRef.current?.();
-        stopLivePlaybackRef.current = observeLivePlayback(ms, speaking => {
+        playbackObserverRef.current?.stop();
+        playbackObserverRef.current = observeLivePlayback(ms, speaking => {
           if (!isRunning.current) return;
           agentStateRef.current = speaking ? "speaking" : "listening";
           setAgentState(agentStateRef.current);
+        }, muted => {
+          audioEl.muted = muted;
+          const fallback = fallbackAudioCtxRef.current;
+          if (fallback && fallback.state !== "closed") {
+            void (muted ? fallback.suspend() : fallback.resume()).catch(() => {});
+          }
         });
         if (!unmuteHooked.has(e.track)) {
           unmuteHooked.add(e.track);
@@ -522,7 +529,7 @@ export function useVoycelabDemoRealtime() {
       cancelMicReopen();
       micTrackRef.current?.stop();
       micTrackRef.current = null;
-      stopLivePlaybackRef.current?.();
+      playbackObserverRef.current?.stop();
       pcRef.current?.close();
       pcRef.current = null;
       dcRef.current = null;
@@ -546,6 +553,7 @@ export function useVoycelabDemoRealtime() {
   }, [handleDcEvent, cancelMicReopen, disconnect]);
 
   const interrupt = useCallback(() => {
+    playbackObserverRef.current?.interrupt();
     const dc = dcRef.current;
     if (dc?.readyState === "open") {
       sendLive(JSON.stringify({ type: "response.cancel" }));

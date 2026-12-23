@@ -13,7 +13,11 @@ export async function createLiveOffer(pc: RTCPeerConnection): Promise<string> {
 }
 
 /** Observe actual remote audio energy; Live has no spoken-response-done event. */
-export function observeLivePlayback(stream: MediaStream, onSpeaking: (speaking: boolean) => void): () => void {
+export function observeLivePlayback(
+  stream: MediaStream,
+  onSpeaking: (speaking: boolean) => void,
+  setMuted: (muted: boolean) => void,
+) {
   const context = new AudioContext();
   void context.resume();
   const source = context.createMediaStreamSource(stream);
@@ -21,16 +25,39 @@ export function observeLivePlayback(stream: MediaStream, onSpeaking: (speaking: 
   analyser.fftSize = 512;
   source.connect(analyser);
   const samples = new Float32Array(analyser.fftSize);
-  let lastAudio = 0;
+  let lastAudio = -Infinity;
+  let mutedAt: number | null = null;
   let wasSpeaking = false;
   const timer = setInterval(() => {
     analyser.getFloatTimeDomainData(samples);
     const energy = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
-    if (energy > 0.008) lastAudio = Date.now();
-    const speaking = Date.now() - lastAudio < 300;
+    const now = performance.now();
+    if (energy > 0.008) lastAudio = now;
+    if (mutedAt !== null) {
+      // Observe the original stream while the output is muted. Wait for
+      // a gap before unmuting, with a failsafe for persistent background noise.
+      if (now - lastAudio < 160 && now - mutedAt < 3000) return;
+      mutedAt = null;
+      setMuted(false);
+      if (now - lastAudio >= 160) lastAudio = -Infinity;
+    }
+    const speaking = now - lastAudio < 240;
     if (speaking !== wasSpeaking) { wasSpeaking = speaking; onSpeaking(speaking); }
-  }, 60);
-  return () => { clearInterval(timer); source.disconnect(); void context.close(); };
+  }, 40);
+  return {
+    interrupt() {
+      if (!wasSpeaking || mutedAt !== null) return;
+      mutedAt = performance.now();
+      wasSpeaking = false;
+      setMuted(true);
+      onSpeaking(false);
+    },
+    stop() {
+      clearInterval(timer);
+      source.disconnect();
+      void context.close();
+    },
+  };
 }
 
 export function closeLiveChannel(channel: RTCDataChannel | null): Promise<void> {

@@ -41,6 +41,8 @@ import { buildInstructionsFromSkills, buildToolsFromSkills, getSkillsForSession 
 import {
   buildGeminiLiveSetupMessage,
   buildGeminiLiveUrl,
+  geminiSystemInstruction,
+  geminiUnavailableReason,
 } from "../voice-pipelines/google/gemini-live";
 import { getCachedCredentials } from "../lib/credential-cache";
 import { getCachedCatalog } from "../lib/catalog-cache";
@@ -278,6 +280,11 @@ function geminiServerMessagesForRealtimeClient(
 
   const serverContent = event.serverContent as Record<string, unknown> | undefined;
   if (serverContent) {
+    // An interrupted envelope can also carry the tail of the old turn.
+    // Flush the device before processing transcripts and never play that tail.
+    if (serverContent.interrupted) {
+      messages.push({ type: "input_audio_buffer.speech_started" });
+    }
     const inputTranscription = serverContent.inputTranscription as Record<string, unknown> | undefined;
     if (typeof inputTranscription?.text === "string" && inputTranscription.text.trim()) {
       messages.push({
@@ -286,6 +293,7 @@ function geminiServerMessagesForRealtimeClient(
       });
     }
 
+    if (serverContent.interrupted) return messages;
     const outputTranscription = serverContent.outputTranscription as Record<string, unknown> | undefined;
     if (typeof outputTranscription?.text === "string" && outputTranscription.text.trim()) {
       messages.push({ type: "response.audio_transcript.done", transcript: outputTranscription.text });
@@ -301,9 +309,6 @@ function geminiServerMessagesForRealtimeClient(
       }
     }
 
-    if (serverContent.interrupted) {
-      messages.push({ type: "input_audio_buffer.speech_started" });
-    }
     if (serverContent.generationComplete || serverContent.turnComplete) {
       messages.push({ type: "response.done" });
     }
@@ -1109,10 +1114,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
   let sessionLocationId = ctx.squareLocationId;
   const assistantKind: "venue" | "general" = sessionSquareToken ? "venue" : "general";
   const relayTools = buildRelayTools(ctx.plan, assistantKind, ctx.allowedToolNames, ctx.includeGeneralTools);
-  const catalogReady = loadRelayCatalog(sessionSquareToken, sessionLocationId).then((items) => {
-    if (items.length > 0) catalog = items;
-    return items;
-  });
+  const catalogReady = loadRelayCatalog(sessionSquareToken, sessionLocationId);
   let inputLanguageCodes = parseLanguageCodes(ctx.query.languageCodes);
   let proactiveAudio = false;
   let affectiveDialog = parseBooleanQuery(ctx.query.affectiveDialog) ?? false;
@@ -1196,9 +1198,29 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
     setupSent = true;
   }
 
-  upstream.on("open", async () => {
+  // Voice can start before a cold Square read completes. Until it resolves,
+  // setup carries the empty-menu policy. Install the authoritative menu as a
+  // system update, never as a synthetic user utterance.
+  let contextDirty = false;
+  function updateContext() {
+    if (!setupSent) return;
+    if (!setupAcked) { contextDirty = true; return; }
+    if (upstream.readyState !== WebSocket.OPEN) return;
+    contextDirty = false;
+    upstream.send(JSON.stringify({
+      contextUpdate: {
+        systemInstruction: geminiSystemInstruction(buildInstructions(ctx, catalog, order, assistantKind)),
+      },
+    }));
+  }
+  void catalogReady.then(items => {
+    if (!items.length || clientWs.readyState !== WebSocket.OPEN) return;
+    catalog = items;
+    updateContext();
+  });
+
+  upstream.on("open", () => {
     relayLog.info({ scope: "gemini", userId: ctx.userId, modelId }, "upstream connected");
-    await awaitCatalog(catalogReady);
     upstreamReady = true;
     sendSetup();
   });
@@ -1220,6 +1242,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
         "upstream setup complete",
       );
       setupAcked = true;
+      if (contextDirty) updateContext();
       for (const msg of pendingFromClient) upstream.send(msg);
       pendingFromClient = [];
       if (clientWs.readyState === WebSocket.OPEN) {
@@ -1228,6 +1251,14 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
         }
       }
       return;
+    }
+
+    // A tool and an audio event can arrive in the same envelope. Playback
+    // (especially a stop signal) must not wait for a command to finish.
+    if (clientWs.readyState === WebSocket.OPEN) {
+      for (const message of geminiServerMessagesForRealtimeClient(event, sessionId)) {
+        clientWs.send(JSON.stringify(message));
+      }
     }
 
     // Tool calls -- execute server-side, post results back.
@@ -1244,6 +1275,10 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
         try {
           if (!isRelayToolAllowed(name, relayTools)) {
             throw new Error(`Command not allowed in this assistant: ${name}`);
+          }
+          if (assistantKind === "venue" && !catalog.length &&
+              ["add_item", "submit_order", "send_to_terminal"].includes(name)) {
+            throw new Error("The menu is still unavailable. Wait for it to load before taking orders.");
           }
           const { result, command } = await executeToolCall(
             name,
@@ -1288,12 +1323,6 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
       }
       return;
     }
-
-    if (clientWs.readyState === WebSocket.OPEN) {
-      for (const message of geminiServerMessagesForRealtimeClient(event, sessionId)) {
-        clientWs.send(JSON.stringify(message));
-      }
-    }
   });
 
   upstream.on("error", (err) => {
@@ -1306,7 +1335,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
 
   upstream.on("close", (code, reason) => {
     const providerReason = reason.toString();
-    const clientMessage = "Voice service session ended. Please reconnect.";
+    const clientMessage = geminiUnavailableReason(providerReason) ?? "Voice service session ended. Please reconnect.";
     const clientCloseCode = code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1011;
     relayLog.info(
       { scope: "gemini", userId: ctx.userId, modelId, code, reasonLength: providerReason.length },
@@ -1314,7 +1343,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
     );
     if (clientWs.readyState === WebSocket.OPEN) {
       clientWs.send(JSON.stringify({ type: "error", error: { message: clientMessage } }));
-      clientWs.close(clientCloseCode, clientMessage);
+      clientWs.close(clientCloseCode, "Voice session ended");
     }
   });
 
@@ -1327,10 +1356,10 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
       return;
     }
 
-    // Custom context update from the PWA -- refresh local state and re-send setup.
     if (event.type === "x.context_update") {
-      if (Array.isArray(event.catalog) && catalog.length === 0) catalog = event.catalog as CatalogItem[];
-      if (Array.isArray(event.order)) order = event.order as OrderItem[];
+      // The device can refresh the current ticket, never the venue price list.
+      const changed = Array.isArray(event.order) && JSON.stringify(event.order) !== JSON.stringify(order);
+      if (changed) order = event.order as OrderItem[];
       if (Array.isArray(event.languageCodes)) inputLanguageCodes = event.languageCodes as string[];
       if (typeof event.proactiveAudio === "boolean") proactiveAudio = event.proactiveAudio;
       if (typeof event.affectiveDialog === "boolean") affectiveDialog = event.affectiveDialog;
@@ -1342,28 +1371,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
       }
       if (typeof event.voice === "string") voiceName = event.voice;
 
-      // Before setup is sent the refreshed catalog/order are picked up by
-      // sendSetup() itself; afterwards the model needs an explicit context
-      // turn. Queue it if the setup ack hasn't arrived yet.
-      if (setupSent) {
-        const contextMessage = JSON.stringify({
-          clientContent: {
-            turns: [
-              {
-                role: "user",
-                parts: [
-                  {
-                    text: `[Updated context]\n${buildInstructions(ctx, catalog, order, assistantKind)}`,
-                  },
-                ],
-              },
-            ],
-            turnComplete: false,
-          },
-        });
-        if (upstreamReady && setupAcked) upstream.send(contextMessage);
-        else pendingFromClient.push(contextMessage);
-      }
+      if (changed) updateContext();
       return;
     }
 

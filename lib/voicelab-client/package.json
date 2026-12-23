@@ -10,6 +10,7 @@
   "exports": {
     "./live-protocol": "./src/live-protocol.ts",
     "./live-browser": "./src/live-browser.ts",
+    "./relay-playback": "./src/relay-playback.ts",
     "./voice-termination": "./src/voice-termination.ts",
     "./voice-prefs": "./src/voice-prefs.ts",
     "./presence-meter": "./src/presence-meter.ts",

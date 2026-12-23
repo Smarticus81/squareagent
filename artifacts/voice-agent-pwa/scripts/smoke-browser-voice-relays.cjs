@@ -162,6 +162,7 @@ const initSource = `
     return Object.values(profiles).find((profile) => profile.id === id) || selectedProfile();
   }
   localStorage.clear();
+  sessionStorage.clear();
   if (launchMode) {
     const staleProfile = selected === "openai" ? profiles.gemini : profiles.openai;
     localStorage.setItem("voycelab_token", "stale-token");
@@ -222,7 +223,7 @@ const initSource = `
             query: {
               sessionId: "session-" + profile.id,
               agentProfileId: profile.id,
-              modelId: isGemini ? "gemini-3.1-flash-live-preview" : undefined,
+              modelId: isGemini ? "gemini-live-1" : undefined,
             },
           },
         },
@@ -248,6 +249,7 @@ const initSource = `
       setTimeout(() => {
         this.readyState = 1;
         this.onopen && this.onopen({});
+        this.onmessage?.({data: JSON.stringify({type: "session.created"})});
       }, 5);
     }
     send(data) {
@@ -265,53 +267,43 @@ const initSource = `
   }
   window.WebSocket = SmokeWebSocket;
 
-  class SmokeAudioContext {
+  // Real Web Audio timing and AudioWorklet capture, with a synthetic mic.
+  const NativeContext = window.AudioContext;
+  const mic = new NativeContext();
+  const micStream = mic.createMediaStreamDestination();
+  window.AudioContext = class extends NativeContext {
     constructor(opts = {}) {
-      this.sampleRate = opts.sampleRate || 48000;
-      this.currentTime = 0;
-      this.destination = {};
-      this.state = "running";
+      super(opts);
       state.audioSampleRates.push(this.sampleRate);
     }
-    resume() { return Promise.resolve(); }
-    close() { return Promise.resolve(); }
-    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
-    createScriptProcessor() { return { connect() {}, disconnect() {}, onaudioprocess: null }; }
-    createOscillator() {
-      return {
-        type: "sine",
-        frequency: { value: 0 },
-        connect(node) { return node; },
-        start() {},
-        stop() {},
-      };
+    createMediaStreamDestination() {
+      const destination = super.createMediaStreamDestination();
+      state.output = this;
+      state.meter = this.createAnalyser();
+      state.meter.fftSize = 256;
+      this.createMediaStreamSource(destination.stream).connect(state.meter);
+      return destination;
     }
-    createGain() {
-      return {
-        gain: {
-          value: 0,
-          exponentialRampToValueAtTime() {},
-        },
-        connect(node) { return node; },
-      };
-    }
-    decodeAudioData() { return Promise.resolve({ duration: 0.05 }); }
-    createBufferSource() {
-      return { connect() {}, start() {}, onended: null, buffer: null };
-    }
-  }
-  window.AudioContext = SmokeAudioContext;
-  window.webkitAudioContext = SmokeAudioContext;
-
+  };
+  state.level = () => {
+    if (!state.meter) return 0;
+    const data = new Float32Array(256);
+    state.meter.getFloatTimeDomainData(data);
+    return Math.max(...data);
+  };
+  state.receive = type => state.websockets.at(-1).onmessage({ data:JSON.stringify({ type }) });
+  state.speak = () => {
+    // Two seconds queued ahead; cancellation must stop even the second node.
+    const pcm = Int16Array.from({length:24000}, (_,i) => Math.sin(i / 24000 * 440 * 2 * Math.PI) * 12000);
+    const delta = btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)));
+    for(let i=0;i<2;i++) state.websockets.at(-1).onmessage({data:JSON.stringify({type:"response.audio.delta", delta})});
+  };
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: {
-      getUserMedia: async (constraints) => {
+      getUserMedia: async constraints => {
         state.mediaRequests.push(constraints);
-        return {
-          getAudioTracks: () => [{ stop() {}, enabled: true }],
-          getTracks: () => [{ stop() {} }],
-        };
+        return micStream.stream.clone();
       },
     },
   });
@@ -347,7 +339,7 @@ async function waitFor(cdp, expression, label) {
       cdp,
       `window.__voiceSmoke ? {
         fetches: window.__voiceSmoke.fetches,
-        websockets: window.__voiceSmoke.websockets.map((ws) => ({ url: ws.url, sent: ws.sent })),
+        websockets: window.__voiceSmoke.websockets.map((ws) => ({ url: ws.url, sent: ws.sent.slice(0,10) })),
         audioSampleRates: window.__voiceSmoke.audioSampleRates,
         body: document.body.innerText,
       } : null`,
@@ -373,30 +365,45 @@ async function smokeLaunchOverridesStaleProfile(cdp) {
 }
 
 async function smokeLoadedProvider(cdp, provider, label) {
-  await waitFor(cdp, "Boolean(document.querySelector('.orb'))", `${provider} orb`);
+  await waitFor(cdp, "Boolean(document.querySelector('.tidal-orb'))", `${provider} orb`);
   const assistantName = provider === "openai" ? "Relay Bev" : "Gemini Bev";
   await waitFor(
     cdp,
     `document.body.innerText.toLowerCase().includes(${JSON.stringify(assistantName.toLowerCase())})`,
     `${provider} assistant profile`,
   );
-  await evaluate(cdp, "document.querySelector('.orb').click()");
+  await evaluate(cdp, "document.querySelector('.tidal-orb').click()");
   await waitFor(
     cdp,
     "window.__voiceSmoke && window.__voiceSmoke.websockets.some((ws) => ws.url.includes('/api/realtime'))",
     `${provider} relay websocket`,
   );
-  await delay(400);
+  await waitFor(cdp, "window.__voiceSmoke.sentMessages.some(m=>m.data.includes('input_audio_buffer.append'))", "real mic capture");
+  if (provider === "gemini") {
+    await evaluate(cdp, "window.__voiceSmoke.speak()");
+    await waitFor(cdp, "window.__voiceSmoke.level()>0.1", "queued assistant audio");
+    await evaluate(cdp, "window.__voiceSmoke.receive('input_audio_buffer.speech_started')");
+    await delay(100);
+    if (await evaluate(cdp, "window.__voiceSmoke.level()>0.01")) throw new Error("interrupted audio still audible");
+    await evaluate(cdp, "window.__voiceSmoke.speak()");
+    await waitFor(cdp, "window.__voiceSmoke.level()>0.1", "reply after spoken interruption");
+    await evaluate(cdp, "document.querySelector('[aria-label=\"Interrupt assistant\"]').click(); window.__voiceSmoke.speak()");
+    await delay(100);
+    if (await evaluate(cdp, "window.__voiceSmoke.level()>0.01")) throw new Error("late audio resumed after tap");
+    await evaluate(cdp, "window.__voiceSmoke.receive('response.done'); window.__voiceSmoke.speak()");
+    await waitFor(cdp, "window.__voiceSmoke.level()>0.1", "reply after tap");
+  }
   const state = await evaluate(
     cdp,
     `(() => ({
-      websockets: window.__voiceSmoke.websockets.map((ws) => ({ url: ws.url, sent: ws.sent })),
+      websockets: window.__voiceSmoke.websockets.map((ws) => ({ url: ws.url, sent: ws.sent.slice(0,10) })),
       audioSampleRates: window.__voiceSmoke.audioSampleRates,
       mediaRequests: window.__voiceSmoke.mediaRequests,
       fetches: window.__voiceSmoke.fetches.map((f) => ({ url: f.url, method: f.method, body: f.body })),
     }))()`,
   );
   const relayWs = state.websockets.find((ws) => ws.url.includes("/api/realtime"));
+  if (state.mediaRequests.length !== 1) throw new Error(provider + ": tap mode should open the microphone once");
   if (!relayWs) throw new Error(`${provider}: no relay websocket opened`);
   if (provider === "openai") {
     if (!relayWs.url.includes("/api/realtime?")) throw new Error(`openai: expected /api/realtime, got ${relayWs.url}`);
@@ -459,11 +466,12 @@ async function main() {
     `--remote-debugging-port=${CDP_PORT}`,
     "--headless=new",
     "--disable-gpu",
+    "--autoplay-policy=no-user-gesture-required",
     "--no-first-run",
     "--no-default-browser-check",
     "--use-fake-ui-for-media-stream",
     "--use-fake-device-for-media-stream",
-    `--user-data-dir=${process.env.TEMP || process.env.TMP || "C:/tmp"}/voycelab-cdp-smoke-${Date.now()}`,
+    `--user-data-dir=${require("node:os").tmpdir()}/voycelab-cdp-smoke-${Date.now()}`,
     "about:blank",
   ], {
     stdio: "ignore",

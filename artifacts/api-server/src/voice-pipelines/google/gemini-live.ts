@@ -69,14 +69,18 @@ function noiseModeOption(options: Record<string, unknown>): NoiseMode | undefine
   return value === "standard" || value === "loud" || value === "push_to_talk" ? value : undefined;
 }
 
-/**
- * Cache the result of a real generation probe so the wizard shows a
- * truthful availability for each Gemini provider. We can't tell from key
- * format alone whether the underlying GCP project has been granted
- * access to the Generative Language API — a key that lists models can
- * still be denied at generation time. The probe sends one tiny text
- * request and remembers the verdict for a few minutes.
- */
+/** Map provider close reasons to safe, actionable messages. Never relay raw provider errors. */
+export function geminiUnavailableReason(reason: string): string | undefined {
+  if (/prepayment credits are depleted|insufficient (?:balance|credits)/i.test(reason)) {
+    return "Gemini Live is out of prepaid credits. Ask the workspace administrator to top up the linked Google AI Studio project.";
+  }
+  if (/quota|RESOURCE_EXHAUSTED/i.test(reason)) return "Gemini Live has reached its usage limit. Check the Google project quota.";
+  if (/API key not valid|invalid api key|key was reported as leaked|API_KEY_INVALID/i.test(reason)) {
+    return "Google rejected the Gemini API key. Ask the workspace administrator to update it.";
+  }
+  return undefined;
+}
+
 type ProbeVerdict =
   | { ok: true }
   | { ok: false; status: number; reason: string };
@@ -107,11 +111,11 @@ async function probeGeminiAccess(modelId: string): Promise<ProbeVerdict> {
       try {
         const data = JSON.parse(raw.toString());
         if (data.setupComplete) finish({ ok: true });
-        else if (data.error) finish({ ok: false, status: Number(data.error.code ?? 0), reason: String(data.error.status ?? "Live setup rejected") });
+        else if (data.error) finish({ ok: false, status: Number(data.error.code ?? 0), reason: geminiUnavailableReason(data.error.message ?? data.error.status ?? "") ?? String(data.error.status ?? "Live setup rejected") });
       } catch { finish({ ok: false, status: 0, reason: "Invalid Live handshake" }); }
     });
     ws.on("error", () => finish({ ok: false, status: 0, reason: "Live connection failed" }));
-    ws.on("close", () => finish({ ok: false, status: 0, reason: "Live setup closed before acknowledgment" }));
+    ws.on("close", (_code, reason) => finish({ ok: false, status: 0, reason: geminiUnavailableReason(reason.toString()) ?? "Live setup closed before acknowledgment" }));
     ws.on("unexpected-response", (_req, res) => { res.resume(); finish({ ok: false, status: res.statusCode ?? 0, reason: "Live access rejected" }); });
   });
   pendingProbes.set(modelId, probe);
@@ -161,11 +165,7 @@ export class GoogleGeminiLiveAdapter implements VoicePipelineAdapter {
         missing: [requiredApiKeyEnv("gemini")],
       };
     }
-    // Real probe — a key that lists models can still be denied at
-    // generation time if the Google Cloud project hasn't enabled
-    // billing or hasn't been granted Generative Language API access.
-    // We surface that clearly so the wizard doesn't promise an engine
-    // we can't actually start a session with.
+    // A successful model lookup does not establish permission to stream audio.
     const probe = await probeGeminiAccess(this.modelId);
     if (!probe.ok) {
       const isPermissionIssue = probe.status === 403 || /PERMISSION_DENIED/i.test(probe.reason);
@@ -173,7 +173,9 @@ export class GoogleGeminiLiveAdapter implements VoicePipelineAdapter {
         status: "needs_configuration",
         reason: isPermissionIssue
           ? "Google denied this project access to the Gemini API. Enable billing/API access on the project tied to the key, or generate a new key from a billed AI Studio project."
-          : `Gemini availability probe failed with HTTP ${probe.status ?? "unknown"}.`,
+          : probe.reason.startsWith("Gemini Live") || probe.reason.startsWith("Google rejected")
+            ? probe.reason
+            : probe.status ? `Gemini Live setup failed (${probe.status}).` : "Gemini Live could not start. Check the connection and try again.",
         missing: [requiredApiKeyEnv("gemini")],
       };
     }
@@ -318,7 +320,7 @@ function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined): Record<str
       ? { prefixPaddingMs: 500, silenceDurationMs: 1100 }
       : noiseMode === "push_to_talk"
         ? { prefixPaddingMs: 150, silenceDurationMs: 500 }
-        : { prefixPaddingMs: 240, silenceDurationMs: 500 };
+        : { prefixPaddingMs: 240, silenceDurationMs: 320 };
 
   return {
     automaticActivityDetection: {
@@ -329,6 +331,14 @@ function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined): Record<str
     },
     activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
     turnCoverage: "TURN_INCLUDES_ONLY_ACTIVITY",
+  };
+}
+
+export function geminiSystemInstruction(instructions: string) {
+  return {
+    parts: [{ text: `${instructions}
+
+Voice delivery: Sound present and conversational. Vary pitch and rhythm with the meaning. Use a little lift for good news, a calm tone for corrections, and a short pause before important numbers. Lead with the answer, skip filler and keep simple replies to one breath. When interrupted, listen and respond to the correction without repeating the previous answer. An interruption alone never authorizes or reverses a command.` }],
   };
 }
 
@@ -353,9 +363,7 @@ export function buildGeminiLiveSetupMessage(opts: GeminiSetupOptions): Record<st
   const setup: Record<string, unknown> = {
     model: `models/${opts.modelId}`,
     generationConfig,
-    systemInstruction: {
-      parts: [{ text: opts.instructions }],
-    },
+    systemInstruction: geminiSystemInstruction(opts.instructions),
     ...(opts.tools.length ? { tools: toolDefinitionsToGeminiTools(opts.tools) } : {}),
     realtimeInputConfig: geminiRealtimeInputConfig(opts.noiseMode),
     // The Live WebSocket AudioTranscriptionConfig currently has no fields.

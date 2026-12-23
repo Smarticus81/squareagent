@@ -1,3 +1,4 @@
+import { RelayPlayback } from "@workspace/voicelab-client/relay-playback";
 import { LiveProtocol, RealtimeProtocol, LiveCaptions } from "@workspace/voicelab-client/live-protocol";
 import { createLiveOffer, observeLivePlayback, closeLiveChannel } from "@workspace/voicelab-client/live-browser";
 /**
@@ -278,7 +279,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
   const liveProtocolRef = useRef<LiveProtocol | RealtimeProtocol | null>(null);
   const nativeToolQueueRef = useRef<Promise<void>>(Promise.resolve());
   const liveCaptionsRef = useRef(new LiveCaptions());
-  const stopLivePlaybackRef = useRef<(() => void) | null>(null);
+  const playbackObserverRef = useRef<ReturnType<typeof observeLivePlayback> | null>(null);
   const sendLive = (raw: string) => { try { liveProtocolRef.current?.send(JSON.parse(raw)); } catch {} };
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const commandHandlerRef = useRef<CommandHandler | null>(null);
@@ -332,8 +333,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
   const wsInputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const wsInputProcessorRef = useRef<ScriptProcessorNode | AudioWorkletNode | null>(null);
   const wsOutputCtxRef = useRef<AudioContext | null>(null);
-  const wsOutputDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
-  const wsPlaybackTimeRef = useRef(0);
+  const wsPlaybackRef = useRef<RelayPlayback | null>(null);
   const wsPlaybackDoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Response lifecycle guard ─────────────────────────────────────────────────
@@ -374,7 +374,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     venueIdRef.current = venueId;
     authTokenRef.current = authToken;
     agentProfileIdRef.current = agentProfileId ?? "";
-    voicePipelineProviderRef.current = voicePipelineProvider?.startsWith(GEMINI_PROVIDER_PREFIX) || voicePipelineProvider === XAI_REALTIME_WS_PROVIDER ? OPENAI_SERVER_WS_PROVIDER : voicePipelineProvider ?? "";
+    voicePipelineProviderRef.current = voicePipelineProvider ?? "";
     voicePipelineConfigRef.current = voicePipelineConfig ?? {};
   }, []);
 
@@ -767,14 +767,22 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
   // ── Data channel event handler ──────────────────────────────────────────────
 
+  const stopRelayPlayback = useCallback((localTap: boolean) => {
+    if (wsPlaybackDoneTimerRef.current !== null) {
+      clearTimeout(wsPlaybackDoneTimerRef.current);
+      wsPlaybackDoneTimerRef.current = null;
+    }
+    wsPlaybackRef.current?.interrupt(localTap && voicePipelineProviderRef.current.startsWith(GEMINI_PROVIDER_PREFIX));
+  }, []);
+
   const scheduleWsPlaybackDone = useCallback(() => {
     if (wsPlaybackDoneTimerRef.current) {
       clearTimeout(wsPlaybackDoneTimerRef.current);
       wsPlaybackDoneTimerRef.current = null;
     }
-    const ctx = wsOutputCtxRef.current;
-    if (!ctx) return;
-    const delayMs = Math.max(80, (wsPlaybackTimeRef.current - ctx.currentTime + 0.08) * 1000);
+    const playback = wsPlaybackRef.current;
+    if (!playback) return;
+    const delayMs = playback.remainingSeconds * 1000 + 80;
     wsPlaybackDoneTimerRef.current = setTimeout(() => {
       wsPlaybackDoneTimerRef.current = null;
       if (!isRunning.current || !wsRef.current) return;
@@ -823,7 +831,8 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
       case "session.created": {
         if (!sessionIdRef.current) sessionIdRef.current = String((event.session as any)?.id ?? Date.now());
-        sendContextUpdate();
+        // The WebSocket handshake already sent the initial context.
+        if (!wsRef.current) sendContextUpdate();
         if (standbyRef.current) {
           standbySessionCreatedRef.current = true;
           // Warm standby — stay silent and unmetered. If the wake word fired
@@ -852,14 +861,19 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         break;
 
       case "input_audio_buffer.speech_started":
+        // A relay interruption is authoritative even if the UI has already
+        // moved to listening or the provider has finished generating audio.
+        if (wsRef.current) {
+          stopRelayPlayback(false);
+          pendingResponseRef.current = null;
+          setPartialTranscript("");
+        }
         // Only acoustic barge-in (full-duplex) should cancel the agent here. In
         // half-duplex the mic is gated during playback, so a speech_started while
         // "speaking" can only be residual echo — ignore it rather than self-cut.
         if (fullDuplexRef.current && agentStateRef.current === "speaking") {
-          if (voicePipelineProviderRef.current !== "openai_realtime_native") sendLive(JSON.stringify({ type: "response.cancel" }));
-          if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({ type: "response.cancel" }));
-          }
+          playbackObserverRef.current?.interrupt();
+          if (!wsRef.current && voicePipelineProviderRef.current !== "openai_realtime_native") sendLive(JSON.stringify({ type: "response.cancel" }));
           // The cancelled response will emit response.done, but drop any queued
           // continuation now so the barge-in turn starts clean.
           pendingResponseRef.current = null;
@@ -903,6 +917,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         break;
 
       case "response.done": {
+        wsPlaybackRef.current?.finishTurn();
         activeResponseRef.current = false;
         // A continuation was requested while this response was in flight (e.g. a
         // tool result returned mid-response). Flush it now that the slot is free.
@@ -913,12 +928,10 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
           break;
         }
         if (isRunning.current) {
-          const wsCtx = wsOutputCtxRef.current;
-          if (
-            wsRef.current &&
-            wsCtx &&
-            wsPlaybackTimeRef.current > wsCtx.currentTime + 0.05
-          ) {
+          // A WebRTC response can finish generating before the last words
+          // have played. Leave the interrupt control up until the audio ends.
+          if (playbackObserverRef.current && agentStateRef.current === "speaking") break;
+          if (wsRef.current && (wsPlaybackRef.current?.remainingSeconds ?? 0) > 0.05) {
             scheduleWsPlaybackDone();
             break;
           }
@@ -977,7 +990,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         break;
       }
     }
-  }, [addMessage, sendContextUpdate, executeToolViaServer, gateMicForPlayback, reopenMic, reopenMicNow, scheduleWsPlaybackDone, finishActivation, sendGreeting, requestResponse]);
+  }, [addMessage, sendContextUpdate, executeToolViaServer, gateMicForPlayback, reopenMic, reopenMicNow, stopRelayPlayback, scheduleWsPlaybackDone, finishActivation, sendGreeting, requestResponse]);
 
   const cleanupWsAudio = useCallback(() => {
     if (wsPlaybackDoneTimerRef.current) {
@@ -997,9 +1010,8 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     wsInputSourceRef.current = null;
     wsInputCtxRef.current = null;
     wsOutputCtxRef.current = null;
-    wsOutputDestinationRef.current = null;
+    wsPlaybackRef.current = null;
     wsMicStreamRef.current = null;
-    wsPlaybackTimeRef.current = 0;
     setRemoteStream(null);
     setMicrophone(null);
   }, []);
@@ -1010,8 +1022,8 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
       clearInterval(heartbeatIntervalRef.current);
       heartbeatIntervalRef.current = null;
     }
-    stopLivePlaybackRef.current?.();
-    stopLivePlaybackRef.current = null;
+    playbackObserverRef.current?.stop();
+    playbackObserverRef.current = null;
     liveProtocolRef.current = null;
     cancelMicReopen();
     resetResponseGuard();
@@ -1094,27 +1106,16 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
   const playWsAudioDelta = useCallback((base64Pcm: string) => {
     let ctx = wsOutputCtxRef.current;
-    let destination = wsOutputDestinationRef.current;
     if (!ctx) {
       ctx = new AudioContext({ sampleRate: WS_OUTPUT_SAMPLE_RATE, latencyHint: "interactive" });
-      destination = ctx.createMediaStreamDestination();
+      const destination = ctx.createMediaStreamDestination();
       wsOutputCtxRef.current = ctx;
-      wsOutputDestinationRef.current = destination;
+      wsPlaybackRef.current = new RelayPlayback(ctx, destination);
       setRemoteStream(destination.stream);
     }
-    if (!destination) return;
-    void ctx.resume().catch(() => {});
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
     const samples = pcm16Base64ToFloat(base64Pcm);
-    if (samples.length === 0) return;
-    const buffer = ctx.createBuffer(1, samples.length, WS_OUTPUT_SAMPLE_RATE);
-    buffer.getChannelData(0).set(samples);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.connect(destination);
-    const startAt = Math.max(ctx.currentTime + 0.02, wsPlaybackTimeRef.current || 0);
-    source.start(startAt);
-    wsPlaybackTimeRef.current = startAt + buffer.duration;
+    if (!wsPlaybackRef.current?.enqueue(samples)) return;
     // Live emits a continuous PCM stream, including silence. Only audible
     // frames extend the speaking state; trailing silence must let it settle.
     const energy = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
@@ -1133,6 +1134,10 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
         autoGainControl: true,
       },
     });
+    if (wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
     wsMicStreamRef.current = stream;
     setMicrophone(stream);
     micTrackRef.current = stream.getAudioTracks()[0] ?? null;
@@ -1210,7 +1215,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     const configuredVoice =
       (typeof voiceConfig.voiceName === "string" ? voiceConfig.voiceName : undefined) ??
       (typeof voiceConfig.voice === "string" ? voiceConfig.voice : undefined) ??
-      voice;
+      (isGemini ? "Kore" : voice);
     if (configuredVoice) wsUrl.searchParams.set("voice", configuredVoice);
     if (Number.isFinite(speed)) wsUrl.searchParams.set("speed", String(speed));
     if (typeof voiceConfig.proactiveAudio === "boolean") {
@@ -1306,6 +1311,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
     const receiveRelayMessage = (raw: string) => {
       if (wsRef.current !== ws) return;
+      lastInboundAtRef.current = Date.now();
       try {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         if (parsed.type === "response.audio.delta" && typeof parsed.delta === "string") {
@@ -1408,15 +1414,18 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
       pc.ontrack = (e) => {
         debugVoiceLog("[WebRTC] Got remote audio track");
-        audioEl.srcObject = e.streams[0];
+        if (pcRef.current !== pc || e.track.kind !== "audio") return;
+        const stream = e.streams[0] ?? new MediaStream([e.track]);
+        audioEl.muted = false;
+        audioEl.srcObject = stream;
         audioEl.play?.().catch(() => {});
-        setRemoteStream(e.streams[0] ?? null);
-        stopLivePlaybackRef.current?.();
-        if (e.streams[0]) stopLivePlaybackRef.current = observeLivePlayback(e.streams[0], speaking => {
+        setRemoteStream(stream);
+        playbackObserverRef.current?.stop();
+        playbackObserverRef.current = observeLivePlayback(stream, speaking => {
           if (!isRunning.current) return;
           agentStateRef.current = speaking ? "speaking" : "listening";
           setAgentState(agentStateRef.current);
-        });
+        }, muted => { audioEl.muted = muted; });
       };
 
       // 4. Add the outgoing audio track. Live sessions use the real mic.
@@ -1564,6 +1573,8 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
       micTrackRef.current = null;
       realtimeAudioSenderRef.current = null;
       stopStandbyAudio();
+      playbackObserverRef.current?.stop();
+      playbackObserverRef.current = null;
       pcRef.current?.close();
       pcRef.current = null;
       dcRef.current = null;
@@ -1705,19 +1716,26 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
   }, [activate, connectInternal]);
 
   const interrupt = useCallback(() => {
+    playbackObserverRef.current?.interrupt();
     const dc = dcRef.current;
     if (dc?.readyState === "open") {
       sendLive(JSON.stringify({ type: "response.cancel" }));
     }
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "response.cancel" }));
+      stopRelayPlayback(true);
+      if (!voicePipelineProviderRef.current.startsWith(GEMINI_PROVIDER_PREFIX)) {
+        wsRef.current.send(JSON.stringify({ type: "response.cancel" }));
+      }
+      setPartialTranscript("");
+      agentStateRef.current = "listening";
+      setAgentState("listening");
     }
     // Drop any queued continuation; the cancelled response emits response.done
     // which clears the active flag.
     pendingResponseRef.current = null;
     // Deliberate barge-in: re-open the mic right away so the user can speak.
     reopenMicNow();
-  }, [reopenMicNow]);
+  }, [reopenMicNow, stopRelayPlayback]);
 
   const clearConversation = useCallback(() => {
     setConversation([]);
@@ -1832,10 +1850,13 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     const onVisible = () => {
       if (document.hidden || standbyRef.current) return;
       if (!isRunning.current && agentStateRef.current === "disconnected") return;
-      const dcDead = dcRef.current?.readyState !== "open";
-      const wsDead = wsRef.current != null && wsRef.current.readyState !== WebSocket.OPEN;
+      // A relay has no RTC data channel and can legitimately be silent
+      // while waiting for speech. Returning to the tab must not drop it.
       const stale = Date.now() - lastInboundAtRef.current > 5_000;
-      if (isRunning.current && (dcDead || wsDead || stale)) {
+      const disconnected = wsRef.current
+        ? wsRef.current.readyState !== WebSocket.OPEN
+        : dcRef.current?.readyState !== "open" || stale;
+      if (isRunning.current && disconnected) {
         closeTransportRef.current?.();
         scheduleReconnect("visibility");
       }

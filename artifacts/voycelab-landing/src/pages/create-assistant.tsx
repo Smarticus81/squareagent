@@ -903,7 +903,7 @@ function VoiceEngineCard({
         {locked
           ? "Upgrade to use this voice engine."
           : needsConfig
-          ? "This conversation style is not connected yet. Choose a ready style, or ask your workspace administrator to connect it."
+          ? engine.reason ?? "This conversation style is not connected yet. Choose a ready style, or ask your workspace administrator to connect it."
           : engine.description}
       </span>
     </button>

@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { buildNativeRealtimeSession, createNativeRealtimeSession } from "../src/lib/openai-native-realtime";
-import { buildGeminiLiveSetupMessage } from "../src/voice-pipelines/google/gemini-live";
+import { buildGeminiLiveSetupMessage, geminiUnavailableReason } from "../src/voice-pipelines/google/gemini-live";
 
 import { relayKindForPath } from "../src/routes/ws-relay";
 
@@ -41,12 +41,22 @@ describe("current voice session contracts", () => {
     expect(fetch).not.toHaveBeenCalled();
     await expect(createNativeRealtimeSession("key", buildNativeRealtimeSession({ instructions: "Test" }), "v=0\nm=audio")).rejects.toThrow("incomplete");
   });
+  it("classifies Gemini startup failures without exposing raw upstream details", () => {
+    const message = geminiUnavailableReason("Your prepayment credits are depleted. Private project info");
+    expect(message).toContain("prepaid credits");
+    expect(message).not.toContain("Private");
+    expect(geminiUnavailableReason("an internal error")).toBeUndefined();
+  });
   it("uses Gemini Live 1 thinking without legacy unsupported affective fields", () => {
     const message = buildGeminiLiveSetupMessage({ modelId: "gemini-live-1", capabilityProfile: "live_1", instructions: "Test", tools: [], voiceName: "Kore", thinkingLevel: "minimal", proactiveAudio: true, affectiveDialog: true }) as any;
     expect(message.setup.model).toBe("models/gemini-live-1");
     expect(message.setup.generationConfig.thinkingConfig.thinkingLevel).toBe("MINIMAL");
     expect(message.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe("Kore");
-    expect(message.setup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(500);
+    expect(message.setup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(320);
+    expect(message.setup.realtimeInputConfig.activityHandling).toBe("START_OF_ACTIVITY_INTERRUPTS");
+    expect(message.setup.systemInstruction.parts[0].text).toContain("Vary pitch");
+    const loud = buildGeminiLiveSetupMessage({ modelId: "gemini-live-1", capabilityProfile: "live_1", instructions: "", tools: [], noiseMode: "loud" }) as any;
+    expect(loud.setup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1100);
     expect(message.setup).not.toHaveProperty("enableAffectiveDialog");
     expect(message.setup).not.toHaveProperty("proactivity");
     expect(message.setup).not.toHaveProperty("tools");
