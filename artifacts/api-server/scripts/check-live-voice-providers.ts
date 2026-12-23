@@ -1,3 +1,5 @@
+import { buildNativeRealtimeSession } from "../src/lib/openai-native-realtime";
+import { OPENAI_REALTIME_MODEL, GEMINI_LIVE_MODEL as CURRENT_GEMINI_MODEL } from "../src/lib/voice-models";
 import WebSocket from "ws";
 import { readServerApiKey, requiredApiKeyEnv } from "../src/lib/api-keys";
 import { OPENAI_LIVE_MODEL, OPENAI_LIVE_WS_URL, buildLiveSessionPayload } from "../src/lib/openai-live";
@@ -7,10 +9,10 @@ import {
 } from "../src/voice-pipelines/google/gemini-live";
 
 const TIMEOUT_MS = Number(process.env.VOICE_PROVIDER_CHECK_TIMEOUT_MS ?? 15000);
-const GEMINI_LIVE_MODEL = process.env.GEMINI_LIVE_CHECK_MODEL ?? "gemini-3.1-flash-live-preview";
+const GEMINI_LIVE_MODEL = process.env.GEMINI_LIVE_CHECK_MODEL ?? CURRENT_GEMINI_MODEL;
 
 interface CheckResult {
-  provider: "openai" | "gemini";
+  provider: "openai" | "openai_realtime" | "gemini";
   ok: boolean;
   detail: string;
 }
@@ -127,7 +129,7 @@ async function checkGeminiLive(): Promise<CheckResult> {
         modelId: GEMINI_LIVE_MODEL,
         instructions: "Voice provider readiness check. Reply only if audio is later provided.",
         tools: [],
-        capabilityProfile: GEMINI_LIVE_MODEL.includes("3.1-flash-live") ? "preview_3_1" : "ga_2_5",
+        capabilityProfile: "live_1",
         voiceName: "Kore",
         thinkingLevel: "minimal",
         noiseMode: "standard",
@@ -143,7 +145,26 @@ async function checkGeminiLive(): Promise<CheckResult> {
   });
 }
 
-const results = await Promise.all([checkOpenAiRealtime()]);
+async function checkNativeRealtime(): Promise<CheckResult> {
+  const key = readServerApiKey("openai")?.value;
+  if (!key) return { provider: "openai_realtime", ok: false, detail: "OPENAI_API_KEY is missing" };
+  return new Promise(resolve => {
+    const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${encodeURIComponent(OPENAI_REALTIME_MODEL)}`, { headers: { Authorization: `Bearer ${key}` } });
+    let settled = false;
+    const done = (ok: boolean, detail: string) => { if (settled) return; settled = true; clearTimeout(timer); ws.terminate(); resolve({ provider: "openai_realtime", ok, detail }); };
+    const timer = setTimeout(() => done(false, "Realtime setup timed out"), TIMEOUT_MS);
+    ws.on("message", raw => {
+      let event: any; try { event = JSON.parse(raw.toString()); } catch { return; }
+      if (event.type === "session.created") ws.send(JSON.stringify({ type: "session.update", session: buildNativeRealtimeSession({ instructions: "Readiness check. Remain silent." }) }));
+      if (event.type === "session.updated") done(true, `${OPENAI_REALTIME_MODEL} accepted session configuration`);
+      if (event.type === "error") done(false, sanitizeError(event.error?.code ?? "Realtime setup rejected"));
+    });
+    ws.on("error", error => done(false, sanitizeError(error)));
+    ws.on("close", () => done(false, "Realtime closed before acknowledgment"));
+  });
+}
+
+const results = await Promise.all([checkOpenAiRealtime(), checkNativeRealtime(), checkGeminiLive()]);
 for (const result of results) {
   console.log(`${result.ok ? "PASS" : "FAIL"} ${result.provider}: ${result.detail}`);
 }

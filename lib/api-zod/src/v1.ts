@@ -24,6 +24,7 @@ const ConnectedServiceProvider = z.enum([
 
 const VoicePipelineProvider = z.enum([
   "openai_realtime_webrtc",
+  "openai_realtime_native",
   "openai_realtime_server_ws",
   "google_gemini_3_1_flash_live",
   "google_gemini_2_5_flash_native_audio",

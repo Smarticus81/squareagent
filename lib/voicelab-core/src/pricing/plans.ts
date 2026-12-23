@@ -85,11 +85,13 @@ const PIPELINES_FALLBACK: VoicePipelineProvider[] = [
 
 const PIPELINES_TRIAL: VoicePipelineProvider[] = [
   "openai_realtime_webrtc",
+  "openai_realtime_native",
   ...PIPELINES_FALLBACK,
 ];
 
 const PIPELINES_PAID: VoicePipelineProvider[] = [
   "openai_realtime_webrtc",
+  "openai_realtime_native",
   "openai_realtime_server_ws",
   "google_gemini_3_1_flash_live",
   "google_gemini_2_5_flash_native_audio",
@@ -139,11 +141,11 @@ export const PLANS: PlanDefinition[] = [
       { text: "Up to 3 venues, 10 assistants" },
       { text: "1,500 voice minutes / month included" },
       {
-        text: "Expressive conversations powered by GPT-Live 1",
+        text: "Expressive conversations powered by GPT-Live 1.2",
         emphasis: true,
       },
       { text: "Every skill: POS, inventory, catalog, customers, payments, team & labor" },
-      { text: "Overage billed at $0.15/min — assistants never hard-stop mid-shift" },
+      { text: "Extra minutes at $0.15/min, up to the monthly usage cap" },
       { text: "Priority email + chat support" },
     ],
   },
@@ -164,9 +166,9 @@ export const PLANS: PlanDefinition[] = [
     bullets: [
       { text: "Unlimited venues and assistants" },
       { text: "6,000 voice minutes / month included" },
-      { text: "Every skill with expressive GPT-Live 1 voice", emphasis: true },
+      { text: "Every skill with expressive GPT-Live 1.2 voice", emphasis: true },
       { text: "Team & labor: shifts, clock-in, who's on the floor right now" },
-      { text: "Overage billed at $0.10/min — assistants never hard-stop mid-shift" },
+      { text: "Extra minutes at $0.10/min, up to the monthly usage cap" },
       { text: "24/7 chat + dedicated customer success" },
     ],
   },

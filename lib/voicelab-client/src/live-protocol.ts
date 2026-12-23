@@ -124,3 +124,63 @@ export class LiveCaptions {
     return { id: segment.id, role, text: segment.text };
   }
 }
+
+/** GA Realtime uses a different event contract from full-duplex Live. */
+export class RealtimeProtocol {
+  private active = false;
+  private awaitingResults = new Set<string>();
+  private seenCalls = new Set<string>();
+  private queuedResponse: VoiceEvent | null = null;
+  constructor(private write: (event: VoiceEvent) => void) {}
+  private continueIfReady() {
+    if (this.active || this.awaitingResults.size) return;
+    if (this.queuedResponse) {
+      const event = this.queuedResponse ?? { type: "response.create" };
+      this.queuedResponse = null;
+      this.active = true;
+      this.write(event);
+    }
+  }
+  receive(event: VoiceEvent): VoiceEvent[] {
+    if (event.type === "error" && event.error?.code === "response_cancel_not_active") return [];
+    if (event.type === "response.created") this.active = true;
+    if (event.type === "response.function_call_arguments.done") {
+      if (!event.call_id || this.seenCalls.has(event.call_id)) return [];
+      this.seenCalls.add(event.call_id);
+      this.awaitingResults.add(event.call_id);
+    }
+    if (event.type === "response.done") { this.active = false; this.continueIfReady(); }
+    const aliases: Record<string, string> = {
+      "response.output_audio.delta": "response.audio.delta",
+      "response.output_audio_transcript.delta": "response.audio_transcript.delta",
+      "response.output_audio_transcript.done": "response.audio_transcript.done",
+    };
+    return [{ ...event, type: aliases[event.type] ?? event.type }];
+  }
+  send(event: VoiceEvent): void {
+    if (event.type === "session.commentary.append") {
+      this.send({ type: "response.create", response: { instructions: event.content } });
+      return;
+    }
+    if (event.type === "session.close") return; // Closing the peer connection ends Realtime.
+    if (event.type === "response.cancel") {
+      this.queuedResponse = null;
+      if (this.active) this.write(event);
+      // Generation may have finished while speech is still buffered for playback.
+      this.write({ type: "output_audio_buffer.clear" });
+      return;
+    }
+    if (event.type === "response.create") {
+      if (this.active || this.awaitingResults.size) { this.queuedResponse = event; return; }
+      this.queuedResponse = null;
+      this.active = true;
+    }
+    if (event.type === "conversation.item.create" && event.item?.type === "function_call_output") {
+      if (!this.awaitingResults.has(event.item.call_id)) return;
+      this.write(event);
+      this.awaitingResults.delete(event.item.call_id);
+      return;
+    }
+    this.write(event);
+  }
+}

@@ -4,6 +4,7 @@ import {
   listConnectedServiceProviders,
 } from "../src/connected-service/registry";
 import {
+  resolveVoicePipelineProvider,
   VOICE_PIPELINE_PROVIDERS,
   listVoicePipelineProviders,
 } from "../src/voice-pipeline/registry";
@@ -40,6 +41,12 @@ describe("voice-pipeline registry", () => {
     const list = listVoicePipelineProviders();
     expect(list).toHaveLength(Object.keys(VOICE_PIPELINE_PROVIDERS).length);
     expect(list.map((provider) => provider.provider)).toContain("xai_grok_realtime_ws");
+  });
+
+  it("preserves provider choice and upgrades saved Google profiles within Google", () => {
+    expect(resolveVoicePipelineProvider("google_gemini_3_1_flash_live")).toBe("google_gemini_3_1_flash_live");
+    expect(resolveVoicePipelineProvider("google_gemini_2_5_flash_native_audio")).toBe("google_gemini_3_1_flash_live");
+    expect(resolveVoicePipelineProvider("xai_grok_realtime_ws")).toBe("xai_grok_realtime_ws");
   });
 
   it("marks fallbacks correctly", () => {

@@ -23,7 +23,7 @@ function readApiKey(): string {
 export class OpenAiRealtimeServerWsAdapter implements VoicePipelineAdapter {
   readonly provider = "openai_realtime_server_ws" as const;
   readonly category = "native_realtime_speech_to_speech" as const;
-  readonly displayName = "OpenAI GPT-Live 1 (Server WebSocket)";
+  readonly displayName = "OpenAI GPT-Live 1.2 (Server WebSocket)";
   readonly recommendedFor: VoicePipelineAdapter["recommendedFor"] = [
     "enterprise_observability",
     "lowest_latency_mobile",

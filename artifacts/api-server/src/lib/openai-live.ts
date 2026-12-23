@@ -1,7 +1,8 @@
 import { sanitizeLiveVoice, sanitizeLivePace } from "./openai-realtime";
 
-export const OPENAI_LIVE_MODEL = "gpt-live-1";
-export const OPENAI_LIVE_BACKEND_MODEL = process.env.OPENAI_LIVE_BACKEND_MODEL?.trim() || "gpt-5.6-terra";
+import { OPENAI_LIVE_MODEL, OPENAI_BACKEND_MODEL } from "./voice-models";
+export { OPENAI_LIVE_MODEL } from "./voice-models";
+export const OPENAI_LIVE_BACKEND_MODEL = OPENAI_BACKEND_MODEL;
 export const OPENAI_LIVE_URL = "https://api.openai.com/v1/live/sessions";
 export const OPENAI_LIVE_WS_URL = "wss://api.openai.com/v1/live/sessions";
 
@@ -32,6 +33,7 @@ export function buildLiveDelegation(instructions: string, tools?: unknown[]) {
         type: "function", name: tool.name, description: tool.description,
         parameters: tool.parameters, strict: false,
       })),
+      reasoning: { effort: "low" },
       tool_choice: "auto",
       parallel_tool_calls: false,
     },

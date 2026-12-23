@@ -1,3 +1,6 @@
+import { renderGeminiLivePreview } from "../../lib/gemini-live-preview";
+import { renderRealtimePreview } from "../../lib/openai-realtime-preview";
+import { OPENAI_BACKEND_MODEL } from "../../lib/voice-models";
 import { renderLivePreview } from "../../lib/openai-live-preview";
 import { resolveVoicePipelineProvider } from "@workspace/voicelab-core/voice-pipeline";
 import { Router, type Request, type Response } from "express";
@@ -61,6 +64,7 @@ router.post("/recommend", (req: Request, res: Response) => {
 const SAMPLE_LINE = "Hey, ready when you are. Two ranch waters and a Bud heavy?";
 
 const SAMPLE_VOICE_OPTIONS: Record<string, string[]> = {
+  openai_realtime_native: ["marin", "cedar", "ash", "verse", "coral", "sage", "ballad", "alloy", "echo", "shimmer"],
   openai_realtime_webrtc: ["marin", "cedar", "quartz", "ripple", "vesper", "willow", "stone", "gleam", "meridian", "bossa", "tempo", "beacon", "delta", "cinder", "ash", "alloy", "ballad", "coral", "sage", "verse"],
   openai_realtime_server_ws: ["marin", "cedar", "quartz", "ripple", "vesper", "willow", "stone", "gleam", "meridian", "bossa", "tempo", "beacon", "delta", "cinder", "ash", "alloy", "ballad", "coral", "sage", "verse"],
   google_gemini_3_1_flash_live: ["Kore", "Aoede", "Puck", "Charon", "Leda", "Fenrir"],
@@ -69,6 +73,7 @@ const SAMPLE_VOICE_OPTIONS: Record<string, string[]> = {
 };
 
 const SAMPLE_DEFAULT_VOICE: Record<string, string> = {
+  openai_realtime_native: "marin",
   openai_realtime_webrtc: "marin",
   openai_realtime_server_ws: "marin",
   google_gemini_3_1_flash_live: "Kore",
@@ -80,6 +85,7 @@ const SAMPLE_DEFAULT_VOICE: Record<string, string> = {
 // their own TTS endpoints (openai/gemini) or a realtime session that can
 // speak the line directly (xai).
 const SAMPLE_PROVIDER_KIND: Record<string, "openai" | "gemini" | "xai"> = {
+  openai_realtime_native: "openai",
   openai_realtime_webrtc: "openai",
   openai_realtime_server_ws: "openai",
   google_gemini_3_1_flash_live: "gemini",
@@ -160,63 +166,8 @@ async function synthesizeOpenAISample(voice: string, text: string): Promise<{ by
 }
 
 async function synthesizeGeminiSample(voice: string, text: string): Promise<{ bytes: Buffer; contentType: string }> {
-  const apiKey = readServerApiKey("gemini")?.value;
-  if (!apiKey) throw new Error(`${requiredApiKeyEnv("gemini")} not configured`);
-  const url =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
-        generationConfig: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
-          },
-        },
-      }),
-    });
-    if (!res.ok) {
-      let parsed: { error?: { message?: string; status?: string } } | null = null;
-      try {
-        parsed = (await res.json()) as { error?: { message?: string; status?: string } };
-      } catch {
-        // fall through to text
-      }
-      const apiMessage = parsed?.error?.message ?? (await res.text().catch(() => ""));
-      const apiStatus = parsed?.error?.status ?? "";
-      const isPermissionIssue =
-        res.status === 403 ||
-        apiStatus === "PERMISSION_DENIED" ||
-        /denied access/i.test(apiMessage);
-      if (isPermissionIssue) {
-        throw new Error(
-          "Google denied this project access to Gemini audio previews. Enable billing/API access for the project that owns this key, or create a new key from a billed AI Studio project.",
-        );
-      }
-      throw new Error(`Gemini TTS HTTP ${res.status}`);
-    }
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
-      }>;
-    };
-    const inline = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-    if (!inline?.data) throw new Error("Gemini TTS returned no audio data");
-    const pcm = Buffer.from(inline.data, "base64");
-    const wav = pcm16ToWav(pcm, 24000, 1);
-    return { bytes: wav, contentType: "audio/wav" };
-  } finally {
-    clearTimeout(timeout);
-  }
+  const pcm = await renderGeminiLivePreview(voice, text);
+  return { bytes: pcm16ToWav(pcm, 24000, 1), contentType: "audio/wav" };
 }
 
 // xAI has no standalone TTS endpoint; Grok voices only exist inside the
@@ -367,7 +318,9 @@ router.get("/:provider/sample", async (req: Request, res: Response) => {
     const isNativeOpenAi = provider === "openai_realtime_webrtc" || provider === "openai_realtime_server_ws";
     const isNativeGemini = provider.startsWith("google_gemini_");
     const synth =
-      kind === "xai"
+      provider === "openai_realtime_native"
+        ? { bytes: pcm16ToWav(await renderRealtimePreview(voice, SAMPLE_LINE), 24000, 1), contentType: "audio/wav" }
+        : kind === "xai"
         ? await synthesizeXaiSample(voice, SAMPLE_LINE)
         : kind === "openai" && !isNativeOpenAi
         ? await synthesizeOpenAISample(PREVIEW_VOICE_FALLBACK[voice] ?? "alloy", SAMPLE_LINE)
@@ -390,7 +343,7 @@ router.get("/:provider/sample", async (req: Request, res: Response) => {
     if (e instanceof OpenAiQuotaError) {
       const friendly =
         e.code === "insufficient_quota"
-          ? "Your OpenAI account is out of quota, so previews can't be synthesized server-side. The wizard will play a generic browser-voice preview instead. Add billing at platform.openai.com/settings/organization/billing to restore native previews."
+          ? "Your OpenAI account is out of quota, so previews can't be synthesized server-side. Preview playback is unavailable until quota is restored. Add billing at platform.openai.com/settings/organization/billing to restore native previews."
           : e.code === "billing_disabled"
           ? "OpenAI rejected your API key (billing disabled or key inactive). Verify the key at platform.openai.com/api-keys and that the project has an active payment method."
           : "OpenAI is rate-limiting requests right now. Try again in a moment.";
@@ -463,7 +416,7 @@ async function probeOpenAiStatus(): Promise<OpenAiStatus> {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       signal: controller.signal,
-      body: JSON.stringify({ model: "gpt-4o-mini", input: "ok", max_output_tokens: 16 }),
+      body: JSON.stringify({ model: OPENAI_BACKEND_MODEL, input: "ok", reasoning: { effort: "low" }, max_output_tokens: 32 }),
     });
     if (res.ok) {
       const snapshot: OpenAiStatus = { ok: true, reason: "ok", checkedAt: new Date().toISOString() };

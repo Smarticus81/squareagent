@@ -61,9 +61,11 @@ export function recommendVoicePipeline(
   const { availableCredentials, environment, deviceType } = input;
 
   const candidates: VoicePipelineProvider[] = input.requiresEnterpriseObservability || deviceType === "server" || deviceType === "ios_native" || deviceType === "android_native"
-    ? ["openai_realtime_server_ws", "openai_realtime_webrtc", "push_to_talk_text_fallback"]
-    : ["openai_realtime_webrtc", "openai_realtime_server_ws", "push_to_talk_text_fallback"];
-  const baseReason = "GPT-Live 1 provides expressive conversation with delegated business commands.";
+    ? ["openai_realtime_server_ws", "google_gemini_3_1_flash_live", "push_to_talk_text_fallback"]
+    : environment === "loud" || environment === "push_to_talk"
+    ? ["openai_realtime_native", "google_gemini_3_1_flash_live", "openai_realtime_webrtc", "push_to_talk_text_fallback"]
+    : ["openai_realtime_webrtc", "openai_realtime_native", "google_gemini_3_1_flash_live", "openai_realtime_server_ws", "push_to_talk_text_fallback"];
+  const baseReason = "Direct browser audio avoids the extra relay hop; current native voice models handle expressive conversation and business commands.";
 
   const recommended = firstAvailable(candidates, availableCredentials)
     ?? "push_to_talk_text_fallback";
@@ -96,7 +98,7 @@ export function recommendVoicePipeline(
   return {
     recommendedProvider: recommended,
     fallbackProviders: fallbacks,
-    reason: baseReason,
+    reason: recommended === "google_gemini_3_1_flash_live" ? "Gemini Live 1 provides native expressive voice with the configured Google connection." : baseReason,
     warnings,
   };
 }

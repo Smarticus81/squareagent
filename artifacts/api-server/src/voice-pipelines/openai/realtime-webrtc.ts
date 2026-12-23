@@ -21,9 +21,9 @@ function readApiKey(): string {
  * arrive on the data channel and the client posts them to /api/v1/tool-calls.
  */
 export class OpenAiRealtimeWebRtcAdapter implements VoicePipelineAdapter {
-  readonly provider = "openai_realtime_webrtc" as const;
+  readonly provider: "openai_realtime_webrtc" | "openai_realtime_native" = "openai_realtime_webrtc";
   readonly category = "native_realtime_speech_to_speech" as const;
-  readonly displayName = "OpenAI GPT-Live 1 (WebRTC)";
+  readonly displayName: string = "OpenAI GPT-Live 1.2 (WebRTC)";
   readonly recommendedFor: VoicePipelineAdapter["recommendedFor"] = [
     "lowest_latency_browser",
     "best_tool_control",
@@ -32,10 +32,10 @@ export class OpenAiRealtimeWebRtcAdapter implements VoicePipelineAdapter {
   readonly supportsNativeAudio = true;
   readonly supportsRealtimeToolCalling = true;
   readonly supportsBargeIn = true;
-  readonly supportsServerVAD = false;
+  readonly supportsServerVAD: boolean = false;
   readonly supportsClientVAD = false;
-  readonly supportsTurnDetection = false;
-  readonly supportsNoiseSuppression = false;
+  readonly supportsTurnDetection: boolean = false;
+  readonly supportsNoiseSuppression: boolean = false;
   readonly supportsWakeWord = true;
   readonly supportsMultilingual = true;
   readonly supportsMobile = true;

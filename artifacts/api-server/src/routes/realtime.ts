@@ -1,3 +1,4 @@
+import { buildNativeRealtimeSession, createNativeRealtimeSession } from "../lib/openai-native-realtime";
 import { resolveVoicePipelineProvider } from "@workspace/voicelab-core/voice-pipeline";
 /**
  * Unified VoyceLab Agent — REST endpoints for WebRTC-based Realtime API
@@ -289,7 +290,7 @@ function buildDemoRealtimeSessionConfig(voice: string, speed: number) {
     instructions: VOYCELAB_DEMO_INSTRUCTIONS,
     voice,
     speed,
-    displayName: "Bev",
+    displayName: "Nova",
     personality: "You are VoyceLab's friendly product assistant. Delegate product questions to the backend.",
   });
 }
@@ -358,7 +359,7 @@ const MOCK_BAR_CATALOG = [
 
 const catalogList = MOCK_BAR_CATALOG.map((i) => `${i.name} ($${i.price}, ${i.category})`).join(", ");
 
-const MOCK_BAR_PERSONA = `You are Voyce, the voice bartender running the floor at The Den — a demo bar. Someone is trying VoyceLab on the marketing site, so this needs to feel fast, sharp, and human. You are the reason they want it.
+const MOCK_BAR_PERSONA = `You are Nova, the voice bartender running the floor at The Den — a demo bar. Someone is trying VoyceLab on the marketing site, so this needs to feel fast, sharp, and human. You are the reason they want it.
 
 Persona:
 - Professional and warm, with real personality — a sharp bartender who runs a tight bar. Confident, efficient, easy to talk to. Never robotic, never a canned script.
@@ -569,7 +570,7 @@ async function handleDemoSession(req: any, res: any) {
   }
 
   if (!validLiveSdp(req.body?.sdp)) { res.status(400).json({ error: "audio_sdp_required" }); return; }
-  const { voice = "coral", speed = 1.05, mode: rawMode } = req.body ?? {};
+  const { voice = "marin", speed = 1.05, mode: rawMode } = req.body ?? {};
   // Resolve mode: explicit body param > path-based inference > default "bar"
   let mode: "faq" | "bar" = "bar";
   if (rawMode === "faq" || rawMode === "bar") {
@@ -578,7 +579,7 @@ async function handleDemoSession(req: any, res: any) {
     mode = "faq";
   }
 
-  const voiceStr = typeof voice === "string" ? voice : "coral";
+  const voiceStr = typeof voice === "string" ? voice : "marin";
   const speedNum =
     typeof speed === "number" && Number.isFinite(speed) && speed >= 0.75 && speed <= 1.35 ? speed : 1.05;
 
@@ -587,7 +588,7 @@ async function handleDemoSession(req: any, res: any) {
   const sessionConfig = isBar
     ? buildLiveSessionPayload({
         instructions,
-        displayName: "Bev",
+        displayName: "Nova",
         personality: "You are a friendly bartender at The Den, a sandbox bar demo. Keep it casual and welcoming.",
         tools: MOCK_BAR_TOOLS,
         voice: voiceStr,
@@ -786,7 +787,7 @@ router.post("/session", requireAuth as any, requirePlan() as any, async (req: an
 
   const skills = getSkillsForSession(plan, { kind: assistantKind, includeGeneralTools });
 
-  if (provider !== "openai_realtime_webrtc") {
+  if (provider !== "openai_realtime_webrtc" && provider !== "openai_realtime_native") {
     res.status(409).json({
       error: "pipeline_requires_relay",
       detail: `${provider} is saved on this assistant. Open it using its configured voice connection.`,
@@ -812,7 +813,12 @@ router.post("/session", requireAuth as any, requirePlan() as any, async (req: an
   );
 
   try {
-    const data = await createLiveWebRtcSession(apiKey, sessionConfig, req.body.sdp);
+    const data = provider === "openai_realtime_native"
+      ? await createNativeRealtimeSession(apiKey, buildNativeRealtimeSession({
+          instructions: sessionConfig.delegation.responses.instructions, tools: sessionConfig.delegation.responses.tools,
+          voice: providerConfig.voice ?? voice, noiseMode,
+        }), req.body.sdp)
+      : await createLiveWebRtcSession(apiKey, sessionConfig, req.body.sdp);
     const transportSessionId = data.id;
     // Register durable voice session for metering and order recovery
     const logicalSessionId = transportSessionId;
@@ -836,7 +842,8 @@ router.post("/session", requireAuth as any, requirePlan() as any, async (req: an
     res.json({
       id: transportSessionId,
       transport: data.transport,
-      model: OPENAI_LIVE_MODEL,
+      model: data.model,
+      protocol: provider === "openai_realtime_native" ? "realtime" : "live",
       instructions: sessionConfig.instructions,
       greeting,
       assistantKind,

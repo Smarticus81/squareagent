@@ -1,3 +1,5 @@
+import { renderRealtimePreview } from "../src/lib/openai-realtime-preview";
+import { GEMINI_LIVE_MODEL as CURRENT_GEMINI_MODEL, OPENAI_REALTIME_MODEL } from "../src/lib/voice-models";
 import WebSocket from "ws";
 import { readServerApiKey, requiredApiKeyEnv } from "../src/lib/api-keys";
 import { renderLivePreview } from "../src/lib/openai-live-preview";
@@ -7,10 +9,10 @@ import {
 } from "../src/voice-pipelines/google/gemini-live";
 
 const TIMEOUT_MS = Number(process.env.VOICE_PROVIDER_TURN_TIMEOUT_MS ?? 30000);
-const GEMINI_LIVE_MODEL = process.env.GEMINI_LIVE_CHECK_MODEL ?? "gemini-3.1-flash-live-preview";
+const GEMINI_LIVE_MODEL = process.env.GEMINI_LIVE_CHECK_MODEL ?? CURRENT_GEMINI_MODEL;
 
 interface TurnResult {
-  provider: "openai" | "gemini";
+  provider: "openai" | "openai_realtime" | "gemini";
   ok: boolean;
   detail: string;
 }
@@ -99,7 +101,7 @@ async function checkGeminiAudioTurn(): Promise<TurnResult> {
         modelId: GEMINI_LIVE_MODEL,
         instructions: "Live audio-turn verification. Reply with one short spoken word.",
         tools: [],
-        capabilityProfile: GEMINI_LIVE_MODEL.includes("3.1-flash-live") ? "preview_3_1" : "ga_2_5",
+        capabilityProfile: "live_1",
         voiceName: "Kore",
         thinkingLevel: "minimal",
         noiseMode: "standard",
@@ -174,7 +176,16 @@ async function checkGeminiAudioTurn(): Promise<TurnResult> {
   });
 }
 
-const results = await Promise.all([checkOpenAiAudioTurn()]);
+async function checkNativeRealtimeTurn(): Promise<TurnResult> {
+  if (!readServerApiKey("openai")) return { provider: "openai_realtime", ok: false, detail: "OPENAI_API_KEY is missing" };
+  const start = performance.now();
+  try {
+    const audio = await renderRealtimePreview("marin", "Ready when you are.");
+    return { provider: "openai_realtime", ok: audio.length > 0, detail: `${OPENAI_REALTIME_MODEL}: ${audio.length} audio bytes, completed in ${Math.round(performance.now() - start)}ms` };
+  } catch (error) { return { provider: "openai_realtime", ok: false, detail: sanitizeError(error) }; }
+}
+
+const results = await Promise.all([checkOpenAiAudioTurn(), checkNativeRealtimeTurn(), checkGeminiAudioTurn()]);
 for (const result of results) {
   console.log(`${result.ok ? "PASS" : "FAIL"} ${result.provider}: ${result.detail}`);
 }

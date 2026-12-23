@@ -1,3 +1,4 @@
+import { GEMINI_LIVE_MODEL } from "../lib/voice-models";
 import { resolveVoicePipelineProvider } from "@workspace/voicelab-core/voice-pipeline";
 /**
  * WebSocket Relay for Native (iOS/Android) Voice Agent
@@ -105,6 +106,12 @@ const XAI_REALTIME_MODEL = process.env.XAI_REALTIME_MODEL ?? "grok-voice-latest"
 const XAI_REALTIME_REASONING_EFFORT = process.env.XAI_REALTIME_REASONING_EFFORT ?? "none";
 
 type RelayKind = "openai" | "gemini" | "xai";
+export function relayKindForPath(path: string): RelayKind | null {
+  if (path === "/api/realtime") return "openai";
+  if (path === "/api/realtime/gemini") return "gemini";
+  if (path === "/api/realtime/xai") return "xai";
+  return null;
+}
 
 type RelayScope =
   | {
@@ -488,10 +495,10 @@ async function validateRelayScope(
     if (kind === "gemini") {
       switch (profile.voicePipelineProvider) {
         case "google_gemini_3_1_flash_live":
-          geminiModelId = "gemini-3.1-flash-live-preview";
+          geminiModelId = GEMINI_LIVE_MODEL;
           break;
         case "google_gemini_2_5_flash_native_audio":
-          geminiModelId = "gemini-2.5-flash-native-audio-preview-12-2025";
+          geminiModelId = GEMINI_LIVE_MODEL;
           break;
         default:
           return { ok: false, status: 400 };
@@ -644,15 +651,8 @@ export function attachWebSocketRelay(server: Server): void {
   server.on("upgrade", async (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
-    let kind: RelayKind;
-    switch (url.pathname) {
-      case "/api/realtime": kind = "openai"; break;
-      case "/api/realtime/gemini": kind = "openai"; break;
-      case "/api/realtime/xai": kind = "openai"; break;
-      default:
-        socket.destroy();
-        return;
-    }
+    const kind = relayKindForPath(url.pathname);
+    if (!kind) { socket.destroy(); return; }
 
     if (url.searchParams.has("token")) {
       socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -663,7 +663,6 @@ export function attachWebSocketRelay(server: Server): void {
     const token = tokenFromWebSocketRequest(req);
     const venueIdStr = url.searchParams.get("venueId");
     const agentProfileId = url.searchParams.get("agentProfileId");
-    const requestedGeminiModelId = url.searchParams.get("modelId");
 
     if (!token) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
@@ -776,7 +775,7 @@ export function attachWebSocketRelay(server: Server): void {
         voicePipelineProvider: scope.voicePipelineProvider,
         profileDisplayName: scope.profileDisplayName,
         profilePersonality: scope.profilePersonality,
-        geminiModelId: requestedGeminiModelId,
+        geminiModelId: scope.geminiModelId,
         noiseMode: scope.noiseMode,
         query: queryParams,
       };
@@ -1100,9 +1099,8 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
     return;
   }
 
-  const modelId = ctx.geminiModelId ?? "gemini-2.5-flash-native-audio-preview-12-2025";
-  const capabilityProfile: "preview_3_1" | "ga_2_5" =
-    modelId.includes("3.1-flash-live") ? "preview_3_1" : "ga_2_5";
+  const modelId = ctx.geminiModelId ?? GEMINI_LIVE_MODEL;
+  const capabilityProfile = "live_1" as const;
 
   let catalog: CatalogItem[] = [];
   let order: OrderItem[] = [];
@@ -1116,7 +1114,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
     return items;
   });
   let inputLanguageCodes = parseLanguageCodes(ctx.query.languageCodes);
-  let proactiveAudio = parseBooleanQuery(ctx.query.proactiveAudio) ?? capabilityProfile === "ga_2_5";
+  let proactiveAudio = false;
   let affectiveDialog = parseBooleanQuery(ctx.query.affectiveDialog) ?? false;
   let thinkingLevel: "minimal" | "low" | "medium" | "high" =
     parseThinkingLevel(ctx.query.thinkingLevel) ?? "minimal";
@@ -1156,7 +1154,7 @@ export function handleGeminiRelay(clientWs: WebSocket, ctx: RelayCtx): void {
   const upstreamUrl = (() => {
     try {
       const apiVersion =
-        capabilityProfile === "ga_2_5" && (proactiveAudio || affectiveDialog) ? "v1alpha" : "v1beta";
+        "v1beta";
       return buildGeminiLiveUrl(apiVersion);
     } catch (e) {
       relayLog.error(

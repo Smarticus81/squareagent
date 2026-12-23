@@ -9,7 +9,7 @@ describe("GPT-Live session contract", () => {
       voice: "quartz", speed: 1.2, turnDetection: { type: "semantic_vad" },
       tools: [{ name: "refund_payment", description: "Refund", parameters: { type: "object", properties: { reason: { type: "string" } } } }, { name: "wait_for_user" }],
     });
-    expect(config.model).toBe("gpt-live-1");
+    expect(config.model).toBe("gpt-live-1.2");
     expect(config.instructions).toContain("Bev");
     expect(config.instructions).not.toContain("refund_payment");
     expect(config.delegation.responses.instructions).toContain("Require confirmation before refund_payment");
@@ -43,7 +43,7 @@ describe("GPT-Live session contract", () => {
     vi.stubGlobal("fetch", fetch);
     const config = buildLiveSessionPayload({ instructions: "Test" });
     const sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
-    expect(await createLiveWebRtcSession("test-key", config, sdp)).toEqual({ id: "live-123", model: "gpt-live-1", transport: { type: "webrtc", sdp: "answer" } });
+    expect(await createLiveWebRtcSession("test-key", config, sdp)).toEqual({ id: "live-123", model: "gpt-live-1.2", transport: { type: "webrtc", sdp: "answer" } });
     expect(fetch.mock.calls[0][0]).toBe("https://api.openai.com/v1/live/sessions");
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ session: config, transport: { type: "webrtc", sdp } });
     expect(validLiveSdp("not sdp")).toBe(false);

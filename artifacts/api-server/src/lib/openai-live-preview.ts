@@ -33,7 +33,7 @@ export async function renderLivePreview(voice: string, text: string): Promise<{ 
       try { event = JSON.parse(raw.toString()); } catch { return; }
       if (event.type === "error") { fail(new Error(`GPT-Live preview failed: ${String(event.error?.code ?? "provider_error")}`)); return; }
       if (event.type === "session.started") {
-        ws.send(JSON.stringify({ type: "session.instructions.append", delegation_id: null, content: `Say this short preview line once, then remain silent: ${text}` }));
+        ws.send(JSON.stringify({ type: "session.commentary.append", delegation_id: null, content: `Say this short preview line once, then remain silent: ${text}` }));
         inputTimer = setInterval(() => {
           if (ws.readyState === WebSocket.OPEN && !closing) ws.send(JSON.stringify({ type: "session.input_audio.append", audio: Buffer.alloc(4800).toString("base64") }));
         }, 100);

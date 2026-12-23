@@ -122,7 +122,7 @@ export async function generateProductRepair(
       {
         schemaName: "voycelab_repo_path_selection",
         schema: PATH_SELECTION_SCHEMA as unknown as Record<string, unknown>,
-        model: process.env.AUTONOMY_ENGINEERING_TRIAGE_MODEL?.trim() || "gpt-5.6-terra",
+        model: process.env.AUTONOMY_ENGINEERING_TRIAGE_MODEL?.trim() || "gpt-6-luna",
         reasoningEffort: "medium",
         maxOutputTokens: 1200,
       },
@@ -157,7 +157,7 @@ export async function generateProductRepair(
       {
         schemaName: "voycelab_product_repair",
         schema: PATCH_SCHEMA as unknown as Record<string, unknown>,
-        model: process.env.AUTONOMY_ENGINEERING_MODEL?.trim() || "gpt-5.6-sol",
+        model: process.env.AUTONOMY_ENGINEERING_MODEL?.trim() || "gpt-6-sol",
         reasoningEffort: "high",
         maxOutputTokens: 18_000,
       },

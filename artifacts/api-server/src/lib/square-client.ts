@@ -26,7 +26,7 @@ export const SQUARE_OAUTH_BASE = "https://connect.squareup.com/oauth2";
  * not recognise fails every request. Override per deployment with
  * SQUARE_API_VERSION when validating a newer release.
  */
-export const SQUARE_API_VERSION = process.env.SQUARE_API_VERSION?.trim() || "2025-04-16";
+export const SQUARE_API_VERSION = process.env.SQUARE_API_VERSION?.trim() || "2026-11-18";
 
 const DEFAULT_TIMEOUT_MS = Number(process.env.SQUARE_REQUEST_TIMEOUT_MS) || 10_000;
 const MAX_ATTEMPTS = 3;

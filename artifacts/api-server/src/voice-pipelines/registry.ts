@@ -13,6 +13,8 @@ import { BrowserSpeechApiAdapter } from "./fallback/browser-speech-api";
 import { PushToTalkTextAdapter, TextOnlyAdapter } from "./fallback/push-to-talk";
 import { readServerApiKeyPresence } from "../lib/api-keys";
 
+import { OpenAiNativeRealtimeAdapter } from "./openai/native-realtime";
+
 const adapters = new Map<VoicePipelineProvider, VoicePipelineAdapter>();
 
 function register(adapter: VoicePipelineAdapter): void {
@@ -20,6 +22,7 @@ function register(adapter: VoicePipelineAdapter): void {
 }
 
 register(new OpenAiRealtimeWebRtcAdapter());
+register(new OpenAiNativeRealtimeAdapter());
 register(new OpenAiRealtimeServerWsAdapter());
 for (const spec of GEMINI_LIVE_ADAPTER_SPECS) register(new GoogleGeminiLiveAdapter(spec));
 register(new XaiGrokRealtimeWsAdapter());
@@ -79,10 +82,11 @@ export async function getAllPipelineAvailability(): Promise<PipelineAvailability
   const ctx: VoicePipelineEnvContext = {
     credentials: readVoicePipelineEnvCredentials(),
   };
-  const reports: PipelineAvailabilityReport[] = [];
-  for (const adapter of listVoicePipelineAdapters()) {
-    const a = await adapter.availability(ctx);
-    reports.push({
+  return Promise.all(listVoicePipelineAdapters().map(async adapter => {
+    let a: Awaited<ReturnType<VoicePipelineAdapter["availability"]>>;
+    try { a = await adapter.availability(ctx); }
+    catch { a = { status: "unavailable", reason: "This connection could not be checked. Try again shortly." }; }
+    return {
       provider: adapter.provider,
       displayName: adapter.displayName,
       category: adapter.category,
@@ -102,8 +106,7 @@ export async function getAllPipelineAvailability(): Promise<PipelineAvailability
         mobile: adapter.supportsMobile,
         browser: adapter.supportsBrowser,
       },
-    });
-  }
-  return reports;
+    };
+  }));
 }
 

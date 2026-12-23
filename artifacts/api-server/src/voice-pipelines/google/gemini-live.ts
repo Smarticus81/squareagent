@@ -1,3 +1,5 @@
+import WebSocket from "ws";
+import { GEMINI_LIVE_MODEL } from "../../lib/voice-models";
 /**
  * Google Gemini Live API adapter.
  *
@@ -13,8 +15,8 @@
  * and Square credential lookup with the OpenAI relay.
  *
  * One adapter class is registered twice with different model IDs:
- *   - google_gemini_3_1_flash_live              -> gemini-3.1-flash-live-preview
- *   - google_gemini_2_5_flash_native_audio      -> gemini-2.5-flash-native-audio-preview-12-2025
+ *   - google_gemini_3_1_flash_live              -> gemini-live-1
+ *   - google_gemini_2_5_flash_native_audio      -> gemini-live-1
  */
 
 import type {
@@ -36,7 +38,7 @@ export interface GeminiLiveAdapterSpec {
   /** Resource name suffix; full string sent to Gemini is `models/<modelId>`. */
   modelId: string;
   /** Adapter-level marker that influences the relay's default config. */
-  capabilityProfile: "preview_3_1" | "ga_2_5";
+  capabilityProfile: "live_1" | "preview_3_1" | "ga_2_5";
 }
 
 function readApiKey(): string {
@@ -79,56 +81,41 @@ type ProbeVerdict =
   | { ok: true }
   | { ok: false; status: number; reason: string };
 
-let probeCache: { verdict: ProbeVerdict; expiresAt: number } | null = null;
-const PROBE_TTL_MS = 5 * 60 * 1000;
-
-async function probeGeminiAccess(): Promise<ProbeVerdict> {
-  if (probeCache && probeCache.expiresAt > Date.now()) return probeCache.verdict;
-  const apiKey = readApiKey();
-  if (!apiKey) {
-    const verdict: ProbeVerdict = { ok: false, status: 0, reason: `${requiredApiKeyEnv("gemini")} not set` };
-    probeCache = { verdict, expiresAt: Date.now() + PROBE_TTL_MS };
-    return verdict;
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-      {
-        method: "POST",
-        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: "ok" }] }],
-          generationConfig: { maxOutputTokens: 1 },
-        }),
-      },
-    );
-    if (res.ok) {
-      const verdict: ProbeVerdict = { ok: true };
-      probeCache = { verdict, expiresAt: Date.now() + PROBE_TTL_MS };
-      return verdict;
-    }
-    let reason = `HTTP ${res.status}`;
-    try {
-      const body = (await res.json()) as { error?: { message?: string; status?: string } };
-      if (body.error?.message) reason = body.error.message;
-      if (body.error?.status) reason = `${body.error.status}: ${reason}`;
-    } catch {
-      // ignore
-    }
-    const verdict: ProbeVerdict = { ok: false, status: res.status, reason };
-    probeCache = { verdict, expiresAt: Date.now() + PROBE_TTL_MS };
-    return verdict;
-  } catch (e) {
-    const reason = e instanceof Error ? e.message : "probe failed";
-    const verdict: ProbeVerdict = { ok: false, status: 0, reason };
-    probeCache = { verdict, expiresAt: Date.now() + 30 * 1000 };
-    return verdict;
-  } finally {
-    clearTimeout(timeout);
-  }
+// Check the actual Live model: text-generation access does not prove Live access.
+const liveProbes = new Map<string, { key: string; verdict: ProbeVerdict; expiresAt: number }>();
+const pendingProbes = new Map<string, Promise<ProbeVerdict>>();
+async function probeGeminiAccess(modelId: string): Promise<ProbeVerdict> {
+  const key = readApiKey();
+  const cached = liveProbes.get(modelId);
+  if (cached?.key === key && cached.expiresAt > Date.now()) return cached.verdict;
+  const pending = pendingProbes.get(modelId);
+  if (pending) return pending;
+  const probe = new Promise<ProbeVerdict>(resolve => {
+    const ws = new WebSocket(buildGeminiLiveUrl());
+    let settled = false;
+    const finish = (verdict: ProbeVerdict) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      liveProbes.set(modelId, { key, verdict, expiresAt: Date.now() + (verdict.ok ? 300000 : 30000) });
+      ws.terminate();
+      resolve(verdict);
+    };
+    const timer = setTimeout(() => finish({ ok: false, status: 0, reason: "Live setup timed out" }), 5000);
+    ws.on("open", () => ws.send(JSON.stringify(buildGeminiLiveSetupMessage({ modelId, instructions: "Availability check. Remain silent.", tools: [], capabilityProfile: "live_1" }))));
+    ws.on("message", raw => {
+      try {
+        const data = JSON.parse(raw.toString());
+        if (data.setupComplete) finish({ ok: true });
+        else if (data.error) finish({ ok: false, status: Number(data.error.code ?? 0), reason: String(data.error.status ?? "Live setup rejected") });
+      } catch { finish({ ok: false, status: 0, reason: "Invalid Live handshake" }); }
+    });
+    ws.on("error", () => finish({ ok: false, status: 0, reason: "Live connection failed" }));
+    ws.on("close", () => finish({ ok: false, status: 0, reason: "Live setup closed before acknowledgment" }));
+    ws.on("unexpected-response", (_req, res) => { res.resume(); finish({ ok: false, status: res.statusCode ?? 0, reason: "Live access rejected" }); });
+  });
+  pendingProbes.set(modelId, probe);
+  try { return await probe; } finally { pendingProbes.delete(modelId); }
 }
 
 export class GoogleGeminiLiveAdapter implements VoicePipelineAdapter {
@@ -179,7 +166,7 @@ export class GoogleGeminiLiveAdapter implements VoicePipelineAdapter {
     // billing or hasn't been granted Generative Language API access.
     // We surface that clearly so the wizard doesn't promise an engine
     // we can't actually start a session with.
-    const probe = await probeGeminiAccess();
+    const probe = await probeGeminiAccess(this.modelId);
     if (!probe.ok) {
       const isPermissionIssue = probe.status === 403 || /PERMISSION_DENIED/i.test(probe.reason);
       return {
@@ -190,13 +177,7 @@ export class GoogleGeminiLiveAdapter implements VoicePipelineAdapter {
         missing: [requiredApiKeyEnv("gemini")],
       };
     }
-    return {
-      status: this.capabilityProfile === "preview_3_1" ? "experimental" : "available",
-      reason:
-        this.capabilityProfile === "preview_3_1"
-          ? "Preview model. Production-ready relay implemented; pricing and quotas may shift while in preview."
-          : undefined,
-    };
+    return { status: "available" };
   }
 
   async createSession(ctx: VoicePipelineSessionContext): Promise<VoicePipelineSession> {
@@ -337,13 +318,13 @@ function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined): Record<str
       ? { prefixPaddingMs: 500, silenceDurationMs: 1100 }
       : noiseMode === "push_to_talk"
         ? { prefixPaddingMs: 150, silenceDurationMs: 500 }
-        : { prefixPaddingMs: 300, silenceDurationMs: 700 };
+        : { prefixPaddingMs: 240, silenceDurationMs: 500 };
 
   return {
     automaticActivityDetection: {
       disabled: false,
       ...timing,
-      startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+      startOfSpeechSensitivity: noiseMode === "loud" ? "START_SENSITIVITY_LOW" : "START_SENSITIVITY_HIGH",
       endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
     },
     activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
@@ -354,11 +335,12 @@ function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined): Record<str
 export function buildGeminiLiveSetupMessage(opts: GeminiSetupOptions): Record<string, unknown> {
   const generationConfig: Record<string, unknown> = {
     responseModalities: ["AUDIO"],
-    speechConfig: opts.voiceName
-      ? { voiceConfig: { prebuiltVoiceConfig: { voiceName: opts.voiceName } } }
-      : undefined,
+    speechConfig: {
+      ...(opts.voiceName ? { voiceConfig: { prebuiltVoiceConfig: { voiceName: opts.voiceName } } } : {}),
+      ...(opts.inputLanguageCodes?.[0] ? { languageCode: opts.inputLanguageCodes[0] } : {}),
+    },
   };
-  if (opts.thinkingLevel && opts.capabilityProfile === "preview_3_1") {
+  if (opts.thinkingLevel && (opts.capabilityProfile === "preview_3_1" || opts.capabilityProfile === "live_1")) {
     (generationConfig as Record<string, unknown>).thinkingConfig = {
       thinkingLevel: opts.thinkingLevel.toUpperCase(),
     };
@@ -374,13 +356,15 @@ export function buildGeminiLiveSetupMessage(opts: GeminiSetupOptions): Record<st
     systemInstruction: {
       parts: [{ text: opts.instructions }],
     },
-    tools: toolDefinitionsToGeminiTools(opts.tools),
+    ...(opts.tools.length ? { tools: toolDefinitionsToGeminiTools(opts.tools) } : {}),
     realtimeInputConfig: geminiRealtimeInputConfig(opts.noiseMode),
     // The Live WebSocket AudioTranscriptionConfig currently has no fields.
     // Keep languageCodes in VoyceLab config/handshake for future provider
     // support, but do not send them here or Gemini closes setup as invalid.
     inputAudioTranscription: {},
     outputAudioTranscription: {},
+    contextWindowCompression: { slidingWindow: {} },
+    sessionResumption: {},
   };
 
   // Proactive audio: lets the model stay silent on irrelevant speech. Only
@@ -412,7 +396,7 @@ export function buildGeminiLiveUrl(apiVersion: "v1alpha" | "v1beta" = "v1beta"):
 export const GEMINI_LIVE_ADAPTER_SPECS: GeminiLiveAdapterSpec[] = [
   {
     provider: "google_gemini_3_1_flash_live",
-    displayName: "Gemini 3.1 Flash Live",
+    displayName: "Gemini Live 1",
     recommendedFor: [
       "lowest_latency_browser",
       "lowest_latency_mobile",
@@ -420,14 +404,14 @@ export const GEMINI_LIVE_ADAPTER_SPECS: GeminiLiveAdapterSpec[] = [
       "best_turn_taking",
       "best_tool_control",
     ],
-    modelId: "gemini-3.1-flash-live-preview",
-    capabilityProfile: "preview_3_1",
+    modelId: GEMINI_LIVE_MODEL,
+    capabilityProfile: "live_1",
   },
   {
     provider: "google_gemini_2_5_flash_native_audio",
-    displayName: "Gemini 2.5 Flash Native Audio",
+    displayName: "Gemini Live 1 (legacy profile)",
     recommendedFor: ["best_voice_quality", "best_turn_taking", "enterprise_observability"],
-    modelId: "gemini-2.5-flash-native-audio-preview-12-2025",
-    capabilityProfile: "ga_2_5",
+    modelId: GEMINI_LIVE_MODEL,
+    capabilityProfile: "live_1",
   },
 ];

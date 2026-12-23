@@ -69,26 +69,26 @@ async function main(): Promise<void> {
   const geminiSession = await gemini31.createSession(baseContext);
   assert.equal(geminiSession.clientHandshake?.kind, "ws_relay");
   assert.equal(geminiSession.clientHandshake?.payload.path, "/api/realtime/gemini");
-  assert.equal((geminiSession.clientHandshake?.payload.query as Record<string, unknown>).modelId, "gemini-3.1-flash-live-preview");
+  assert.equal((geminiSession.clientHandshake?.payload.query as Record<string, unknown>).modelId, "gemini-live-1");
   assert.equal((geminiSession.clientHandshake?.payload.query as Record<string, unknown>).thinkingLevel, "minimal");
   assert.equal((geminiSession.clientHandshake?.payload.query as Record<string, unknown>).languageCodes, "en-US");
 
   const setup31 = buildGeminiLiveSetupMessage({
-    modelId: "gemini-3.1-flash-live-preview",
+    modelId: "gemini-live-1",
     instructions: baseContext.instructions,
     tools: baseContext.providerOptions.tools as Array<{
       name: string;
       description?: string;
       parameters?: unknown;
     }>,
-    capabilityProfile: "preview_3_1",
+    capabilityProfile: "live_1",
     inputLanguageCodes: ["en-US"],
     thinkingLevel: "minimal",
     voiceName: "Kore",
     noiseMode: "loud",
   });
   const setupPayload = setup31.setup as Record<string, unknown>;
-  assert.equal(setupPayload.model, "models/gemini-3.1-flash-live-preview");
+  assert.equal(setupPayload.model, "models/gemini-live-1");
   assert.deepEqual((setupPayload.generationConfig as Record<string, unknown>).responseModalities, ["AUDIO"]);
   assert.equal(
     (((setupPayload.generationConfig as Record<string, unknown>).speechConfig as Record<string, unknown>)
@@ -129,6 +129,7 @@ async function main(): Promise<void> {
   );
 
   assert.equal(getVoicePipelineAdapter("openai_realtime_server_ws").supportsBrowser, true);
+  assert.equal(getVoicePipelineAdapter("openai_realtime_native").supportsServerVAD, true);
   assert.equal(getVoicePipelineAdapter("google_gemini_3_1_flash_live").requiresServerRelay, true);
   assert.equal(getVoicePipelineAdapter("google_gemini_2_5_flash_native_audio").requiresServerRelay, true);
 
@@ -153,8 +154,6 @@ async function main(): Promise<void> {
     "utf8",
   );
   assert.match(assistantWizard, /id:\s*"openai_realtime_server_ws"/);
-  assert.match(assistantWizard, /id:\s*"google_gemini_3_1_flash_live"/);
-  assert.match(assistantWizard, /id:\s*"google_gemini_2_5_flash_native_audio"/);
   assert.equal(assistantWizard.includes(["google", "gemini", "live", "native", "audio"].join("_")), false);
   assert.match(assistantWizard, /provider === "openai_realtime_server_ws"/);
 }

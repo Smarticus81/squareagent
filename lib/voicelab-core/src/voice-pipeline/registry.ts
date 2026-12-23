@@ -8,7 +8,7 @@ import type {
  * Text/offline fallbacks remain available without a paid voice connection.
  */
 export function resolveVoicePipelineProvider(provider: string): VoicePipelineProvider {
-  if (provider.startsWith("google_gemini_") || provider === "xai_grok_realtime_ws") return "openai_realtime_server_ws";
+  if (provider === "google_gemini_2_5_flash_native_audio") return "google_gemini_3_1_flash_live";
   return provider as VoicePipelineProvider;
 }
 
@@ -36,16 +36,23 @@ export const VOICE_PIPELINE_PROVIDERS: Record<
   openai_realtime_webrtc: {
     provider: "openai_realtime_webrtc",
     category: "native_realtime_speech_to_speech",
-    displayName: "OpenAI GPT-Live 1 (WebRTC)",
+    displayName: "OpenAI GPT-Live 1.2 (WebRTC)",
     shortDescription:
       "Expressive browser conversation with full-duplex audio and delegated business commands.",
     recommendedFor: ["lowest_latency_browser", "best_tool_control"],
     requiredCredentials: ["OPENAI_API_KEY"],
   },
+  openai_realtime_native: {
+    provider: "openai_realtime_native", category: "native_realtime_speech_to_speech",
+    displayName: "OpenAI GPT-Realtime 2.1",
+    shortDescription: "Direct browser audio with precise turn taking, native reasoning and business commands. Low reasoning effort keeps routine requests responsive.",
+    recommendedFor: ["best_tool_control", "noisy_bar", "best_turn_taking"],
+    requiredCredentials: ["OPENAI_API_KEY"],
+  },
   openai_realtime_server_ws: {
     provider: "openai_realtime_server_ws",
     category: "native_realtime_speech_to_speech",
-    displayName: "OpenAI GPT-Live 1 (Server WebSocket)",
+    displayName: "OpenAI GPT-Live 1.2 (Server WebSocket)",
     shortDescription:
       "Server-controlled relay. Best for native apps, enterprise logging, and future telephony.",
     recommendedFor: ["enterprise_observability", "lowest_latency_mobile", "telephony_future"],
@@ -54,7 +61,7 @@ export const VOICE_PIPELINE_PROVIDERS: Record<
   google_gemini_3_1_flash_live: {
     provider: "google_gemini_3_1_flash_live",
     category: "native_realtime_speech_to_speech",
-    displayName: "Gemini 3.1 Flash Live",
+    displayName: "Gemini Live 1",
     shortDescription:
       "Google's newest native audio-to-audio Live model. Tunable thinking, multilingual audio, native barge-in, and strong noisy-room turn taking.",
     recommendedFor: [
@@ -66,18 +73,18 @@ export const VOICE_PIPELINE_PROVIDERS: Record<
     ],
     requiredCredentials: ["GOOGLE_GEMINI_API_KEY"],
     notes:
-      "Preview model gemini-3.1-flash-live-preview. Stateful WebSocket session, 16kHz PCM in / 24kHz PCM out, native barge-in.",
+      "Production model gemini-live-1. Stateful WebSocket session, 16kHz PCM in / 24kHz PCM out, native barge-in.",
   },
   google_gemini_2_5_flash_native_audio: {
     provider: "google_gemini_2_5_flash_native_audio",
     category: "native_realtime_speech_to_speech",
-    displayName: "Gemini 2.5 Flash Native Audio",
+    displayName: "Gemini Live 1 (legacy profile)",
     shortDescription:
-      "Native audio Live model with Proactive Audio and Affective Dialog for venue environments where the assistant should stay quiet until addressed.",
+      "Native expressive speech with configurable thinking and multilingual conversation.",
     recommendedFor: ["best_voice_quality", "best_turn_taking", "enterprise_observability"],
     requiredCredentials: ["GOOGLE_GEMINI_API_KEY"],
     notes:
-      "Model gemini-2.5-flash-native-audio-preview-12-2025. Recommended when proactive listening and affective dialogue matter more than the absolute newest preview.",
+      "Saved profiles automatically use Gemini Live 1.",
   },
   xai_grok_realtime_ws: {
     provider: "xai_grok_realtime_ws",

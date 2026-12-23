@@ -7,11 +7,11 @@ function apiKey(): string {
 }
 
 function defaultModel(): string {
-  return process.env.AUTONOMY_MODEL?.trim() || "gpt-5.6-terra";
+  return process.env.AUTONOMY_MODEL?.trim() || "gpt-6-luna";
 }
 
 function fastModel(): string {
-  return process.env.AUTONOMY_FAST_MODEL?.trim() || "gpt-5.6-luna";
+  return process.env.AUTONOMY_FAST_MODEL?.trim() || "gpt-6-luna";
 }
 
 /** Remove obvious credential-shaped strings before telemetry is sent to a model. */

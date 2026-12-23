@@ -100,7 +100,7 @@ async function main(): Promise<void> {
     voicePipelineProvider: "google_gemini_2_5_flash_native_audio",
     profileDisplayName: "Bev",
     profilePersonality: "Friendly and quick.",
-    geminiModelId: "gemini-2.5-flash-native-audio-preview-12-2025",
+    geminiModelId: "gemini-live-1",
     noiseMode: "standard",
     query: { sessionId: "gemini-smoke-1", voice: "Aoede" },
   };
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
     audio: pcmBase64,
     sample_rate: 16000,
   }));
-  assert.equal(setup.model, "models/gemini-2.5-flash-native-audio-preview-12-2025");
+  assert.equal(setup.model, "models/gemini-live-1");
   const declarations = (setup.tools as Array<{ functionDeclarations: Array<{ name: string }> }>)[0].functionDeclarations;
   assert.ok(declarations.some((d) => d.name === "search_menu"), "setup tools include search_menu");
   assert.ok((setup.systemInstruction as { parts: Array<{ text: string }> }).parts[0].text.includes("Bev"));

@@ -1,5 +1,6 @@
 import { existsSync } from "fs";
 import path from "path";
+import { fileURLToPath } from "node:url";
 import crypto from "crypto";
 import express, { type Express } from "express";
 import cors from "cors";
@@ -18,7 +19,9 @@ app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
 // Resolve built frontend artifacts relative to the API bundle/source location,
 // not process.cwd(). Railway (and other process managers) may launch the server
 // from a service/workspace directory.
-const artifactsRoot = path.resolve(__dirname, "..", "..");
+// tsx runs ESM in development; the production bundle provides __dirname.
+const appDirectory = typeof __dirname === "string" ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+const artifactsRoot = path.resolve(appDirectory, "..", "..");
 const landingDist = path.resolve(artifactsRoot, "voycelab-landing", "dist", "public");
 const voiceAgentDist = path.resolve(artifactsRoot, "voice-agent-pwa", "dist");
 

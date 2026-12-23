@@ -17,6 +17,7 @@ export type VoicePipelineCategory =
 export type VoicePipelineProvider =
   // Native realtime speech-to-speech
   | "openai_realtime_webrtc"
+  | "openai_realtime_native"
   | "openai_realtime_server_ws"
   | "google_gemini_3_1_flash_live"
   | "google_gemini_2_5_flash_native_audio"
