@@ -64,6 +64,7 @@ interface VoiceAgentContextType {
   partialTranscript: string;
   error: string | null;
   remoteStream: MediaStream | null;
+  microphone: MediaStream | null;
   pendingConfirmation: PendingConfirmation | null;
   connect: () => Promise<void>;
   /** Pre-connect a mic-gated, unmetered standby session (wake-word mode). */
@@ -267,6 +268,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
   const [conversation, setConversation] = useState<ConversationMessage[]>([]);
   const [partialTranscript, setPartialTranscript] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [microphone, setMicrophone] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [sessionUsage, setSessionUsage] = useState<VoiceAgentContextType["sessionUsage"]>(null);
@@ -735,12 +737,13 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
       debugVoiceLog("[WebRTC] Standby session activated");
       setError(null);
 
-      const { track } = await openLiveMic();
+      const { track, stream } = await openLiveMic();
       const sender = realtimeAudioSenderRef.current;
       if (!sender) throw new Error("Standby audio sender is unavailable");
       await sender.replaceTrack(track);
       stopStandbyAudio();
       micTrackRef.current = track;
+      setMicrophone(stream);
 
       standbyRef.current = false;
       pendingActivationRef.current = null;
@@ -998,6 +1001,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     wsMicStreamRef.current = null;
     wsPlaybackTimeRef.current = 0;
     setRemoteStream(null);
+    setMicrophone(null);
   }, []);
 
   /** Tear down all transport resources (WebRTC, WS, audio) without touching usage metering. */
@@ -1036,6 +1040,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     }
 
     setRemoteStream(null);
+    setMicrophone(null);
   }, [cancelMicReopen, cleanupWsAudio, stopStandbyAudio, resetResponseGuard]);
 
   closeTransportRef.current = closeTransport;
@@ -1129,6 +1134,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
       },
     });
     wsMicStreamRef.current = stream;
+    setMicrophone(stream);
     micTrackRef.current = stream.getAudioTracks()[0] ?? null;
 
     const inputCtx = new AudioContext({ sampleRate: inputSampleRate, latencyHint: "interactive" });
@@ -1423,6 +1429,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
       } else {
         const { stream, track } = await openLiveMic();
         micTrackRef.current = track;
+        setMicrophone(stream);
         realtimeAudioSenderRef.current = pc.addTrack(track, stream);
       }
 
@@ -1839,7 +1846,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
 
   return (
     <VoiceAgentContext.Provider value={{
-      agentState, isConnected, conversation, partialTranscript, error, remoteStream,
+      agentState, isConnected, conversation, partialTranscript, error, remoteStream, microphone,
       pendingConfirmation, connect, prewarm, activate, releaseStandby, disconnect, clearConversation, setToolHandler, interrupt,
       setCatalog, setCurrentOrder, setAuthParams, setOrderHandlingMode,
       confirmPending, denyPending, sessionUsage,

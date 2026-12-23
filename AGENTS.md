@@ -158,11 +158,12 @@ All plans have a 1.5x overage hard cap. Seven voice pipeline providers (LiveKit,
 
 ## Shared Design System
 
-The marketing site, dashboard, setup, account screens and PWA use the light **Still** design: a warm canvas, sage ink, diffuse mineral color, restrained typography and a soft glass voice presence.
+The marketing site, workspace, setup and PWA share the Horizon design. Use a clear sky, reflected light and a glass orb with audio-reactive waves.
 
-- Canvas `#F8F9F5`, ink `#253C34`, primary action `#345440`.
-- Marketing/dashboard use DM Sans for UI and Manrope for display. PWA uses DM Sans.
-- Shared tokens and utilities live in each app's `index.css`. Keep visible keyboard focus, legible secondary text, reduced-motion handling and 44px touch controls.
+- Canvas `#F7F9FF`, ink and primary action `#172540`.
+- DM Sans and Instrument Serif italic are bundled locally with their licenses.
+- Shared rendering, motion, font and scene definitions are in `lib/voicelab-client/src/scene.ts` and `scene.css`. Per-app styles live in each app’s `index.css`.
+- Preserve keyboard focus, legible secondary text, reduced-motion handling and 44px touch controls.
 - Prefer inline disclosure for optional settings, a short primary path, and explicit microphone/session controls. Avoid decorative fake charts or dense card grids.
 - Customer-facing language: say “assistant”, “commands”, and “connected systems”. Technical details belong in admin/configuration views when they help a real choice.
 - The landing voice demo uses Nova in a sandbox bar with the actual conversation model and mock connected actions.

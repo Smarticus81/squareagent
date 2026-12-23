@@ -8,6 +8,7 @@ export function useVoicePreview(provider: string, voice: string) {
   const resource = useRef<{ controller?: AbortController; audio?: HTMLAudioElement; url?: string }>({});
   const stop = useCallback(() => {
     resource.current.controller?.abort();
+    if (resource.current.audio) auditions.dispatchEvent(new CustomEvent("sample", { detail: null }));
     resource.current.audio?.pause();
     if (resource.current.audio) resource.current.audio.src = "";
     if (resource.current.url) URL.revokeObjectURL(resource.current.url);
@@ -36,11 +37,28 @@ export function useVoicePreview(provider: string, voice: string) {
       audio.onended = stop;
       audio.onerror = () => { stop(); setState("error"); };
       await audio.play();
-      if (!controller.signal.aborted) setState("playing");
+      if (controller.signal.aborted) return;
+      setState("playing");
+      // Chromium can expose an already-playing media element without rerouting
+      // playback. Other browsers still have the play/pause and voice indicators.
+      let stream: MediaStream | undefined;
+      try { stream = (audio as HTMLAudioElement & {captureStream?: () => MediaStream}).captureStream?.(); } catch {}
+      auditions.dispatchEvent(new CustomEvent("sample", { detail: { voice, stream } }));
     } catch {
       if (controller.signal.aborted) return;
       stop(); setState("error");
     }
   };
   return { state, toggle };
+}
+
+type Sample = { voice: string; stream?: MediaStream };
+export function useAudition() {
+  const [sample, setSample] = useState<Sample | null>(null);
+  useEffect(() => {
+    function update(e: Event) { setSample((e as CustomEvent<Sample | null>).detail); }
+    auditions.addEventListener("sample", update);
+    return () => auditions.removeEventListener("sample", update);
+  }, []);
+  return sample;
 }

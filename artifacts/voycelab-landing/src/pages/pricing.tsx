@@ -244,22 +244,13 @@ export default function Pricing() {
     : null;
 
   return (
-    <div className="vl-page-shell flex-1 pb-24 pt-24">
-      <div className="w-full max-w-295 mx-auto px-4 sm:px-6 lg:px-10">
-        <p className="vl-eyebrow">Pricing</p>
-        <h1 className="vl-display text-[40px] md:text-[56px] mt-3 max-w-3xl" style={{ color: "var(--color-vl-ink)" }}>
-          A little ease. A clear plan.
-        </h1>
-        <p className="mt-4 text-[15px] max-w-2xl leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-          Choose the space your team needs. Start with a free trial, then grow at your own pace.
-        </p>
-
-        {/* Cadence toggle */}
-        <div className="mt-10 flex items-center gap-3">
+    <div className="vl-page-shell plan-studio flex-1 pb-24 pt-14">
+      <div className="w-full max-w-295 mx-auto px-5 sm:px-6 lg:px-10">
+        <div className="library-heading text-center">
+          <p className="vl-eyebrow">Pricing</p>
+          <h1 className="vl-display">Find your <em>plan.</em></h1>
+          <p className="text-[15px] text-vl-ink-muted">Start with 100 minutes over 14 days. No card required.</p>
           <CadenceToggle value={cadence} onChange={setCadence} />
-          <span className="text-[12px]" style={{ color: "var(--color-vl-ink-faint)" }}>
-            Yearly = save ~17%
-          </span>
         </div>
 
         {error && (
@@ -276,7 +267,7 @@ export default function Pricing() {
             <span className="text-[14px]" style={{ color: "var(--color-vl-ink-muted)" }}>Loading plans…</span>
           </div>
         ) : (
-          <div className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-md mx-auto lg:max-w-none lg:mx-0">
+          <div className="price-choices">
             {plans.map((p) => (
               <PlanCard
                 key={p.id}
@@ -288,6 +279,8 @@ export default function Pricing() {
             ))}
           </div>
         )}
+
+        {!loading && plans.length > 0 && <Estimate plans={plans} cadence={cadence}/>}
 
         {clerkBillingEnabled && selectedCheckout && (
           <section id="clerk-checkout" className="mt-10 vl-panel p-5 md:p-7">
@@ -377,14 +370,14 @@ export default function Pricing() {
         )}
 
         <section className="mt-16 border-y py-8" style={{ borderColor: "var(--vl-line)" }}>
-          <div className="grid gap-6 md:grid-cols-2"><div><p className="vl-eyebrow">A clear view of your usage</p><h2 className="mt-3 text-[24px] font-normal tracking-tight">Conversation time, included.</h2></div><div className="space-y-3 text-[13px] leading-6 text-vl-ink-muted"><p>Minutes count while your assistant is in an active session: listening, replying or working. Dashboard time and a disconnected assistant use no voice minutes.</p><p>Extra minutes use your plan’s rate, up to a monthly cap of 1.5 times your included minutes. Track usage from Account and upgrade before reaching the cap.</p></div></div>
+          <div className="grid gap-6 md:grid-cols-2"><div><p className="vl-eyebrow">A clear view of your usage</p><h2 className="mt-3 text-[24px] font-normal tracking-tight">Conversation time, included.</h2></div><div className="space-y-3 text-[13px] leading-6 text-vl-ink-muted"><p>Minutes count while your assistant is listening, replying or working during an active session. Dashboard time and a disconnected assistant use no voice minutes.</p><p>Extra minutes use your plan’s rate, up to a monthly cap of 1.5 times your included minutes. Track usage from Account and upgrade before reaching the cap.</p></div></div>
         </section>
 
         {/* FAQ */}
         <section className="mt-20">
           <p className="vl-eyebrow">FAQ</p>
           <h2 className="vl-display text-[28px] md:text-[36px] mt-3" style={{ color: "var(--color-vl-ink)" }}>
-            The honest answers.
+            Common questions.
           </h2>
           <div className="mt-6 grid md:grid-cols-2 gap-4">
             <Faq
@@ -410,34 +403,36 @@ export default function Pricing() {
   );
 }
 
-function CadenceToggle({ value, onChange }: { value: Cadence; onChange: (v: Cadence) => void }) {
-  return (
-    <div
-      className="inline-flex rounded-2xl border p-1"
-      style={{ borderColor: "var(--vl-surface)", background: "rgba(255,255,255,0.5)" }}
-      role="radiogroup"
-    >
-      {(["monthly", "yearly"] as Cadence[]).map((opt) => {
-        const selected = value === opt;
-        return (
-          <button
-            key={opt}
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(opt)}
-            className="rounded-xl px-4 py-1.5 text-[12px] transition-colors"
-            style={{
-              background: selected ? "rgba(207,225,255,0.14)" : "transparent",
-              color: selected ? "var(--color-vl-ink)" : "var(--color-vl-ink-muted)",
-              border: selected ? "1px solid rgba(207,225,255,0.45)" : "1px solid transparent",
-            }}
-          >
-            {opt === "monthly" ? "Monthly" : "Yearly"}
-          </button>
-        );
+function Estimate({plans, cadence}: {plans: PlanResponse[]; cadence: Cadence}) {
+  const [minutes, setMinutes] = useState(1500);
+  const paid = plans.filter(p => p.id !== "trial" && p.includedVoiceMinutes > 0);
+  if (!paid.length) return null;
+  const max = Math.max(...paid.map(p => p.includedVoiceMinutes)) * 1.5;
+  return <details className="cost-estimate">
+    <summary>Estimate my monthly cost <span aria-hidden="true">+</span></summary>
+    <div>
+      <label htmlFor="minutes">Active voice minutes per month</label>
+      <output htmlFor="minutes">{minutes.toLocaleString("en-US")}</output>
+      <input type="range" id="minutes" min={0} max={max} step={50} value={minutes} onChange={e => setMinutes(e.target.valueAsNumber)}/>
+      {paid.map(plan => {
+        const base = cadence === "monthly" ? plan.monthlyPriceUsd : plan.yearlyPriceUsdPerMonth;
+        const over = Math.max(0,minutes-plan.includedVoiceMinutes);
+        return <div className="cost-row" key={plan.id}>
+          <span>{plan.name}</span>
+          <span>{minutes > plan.includedVoiceMinutes * 1.5 ? "Above monthly cap" : <>${(base + over * plan.overagePerMinuteUsd).toFixed(2)} / mo</>}</span>
+        </div>;
       })}
+      <p className="mt-4 text-[13px] text-vl-ink-muted">Includes extra minutes at your plan’s rate. {cadence === "yearly" ? "The yearly subscription is shown as a monthly average. " : ""}Taxes excluded.</p>
     </div>
-  );
+  </details>;
+}
+
+function CadenceToggle({ value, onChange }: { value: Cadence; onChange: (v: Cadence) => void }) {
+  return <div className="plan-switch" role="group" aria-label="Billing schedule" data-cadence={value}>
+    {(["monthly","yearly"] as const).map(opt => <button key={opt} aria-pressed={value===opt} onClick={() => onChange(opt)}>
+      {opt === "monthly" ? "Monthly" : "Yearly"}
+    </button>)}
+  </div>;
 }
 
 function PlanCard({
@@ -461,12 +456,11 @@ function PlanCard({
     <article
       className="vl-panel flex flex-col overflow-hidden p-7"
       style={{
-        borderColor: plan.highlighted ? "#9FB494" : undefined,
-        boxShadow: plan.highlighted ? "0 0 0 1px #9FB494" : undefined,
+        borderColor: plan.highlighted ? "#958DE4" : undefined,
       }}
     >
 
-      <div className="mt-5 flex items-baseline justify-between gap-3">
+      <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[19px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>
           {plan.name}
         </h3>
@@ -494,7 +488,7 @@ function PlanCard({
           </span>
         ) : (
           <>
-            <span className="text-[36px] font-semibold tabular-nums" style={{ color: "var(--color-vl-ink)" }}>
+            <span key={cadence} className="vl-rise text-[44px] font-normal tracking-[-.05em] tabular-nums" style={{ color: "var(--color-vl-ink)" }}>
               ${price}
             </span>
             <span className="text-[13px]" style={{ color: "var(--color-vl-ink-muted)" }}>

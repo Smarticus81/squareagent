@@ -36,11 +36,11 @@ export function VoiceCard({
     <motion.div
       whileHover={reduced ? undefined : { y: -2 }}
       whileTap={reduced ? undefined : { scale: 0.985 }}
-      className="vl-card relative flex w-full items-center gap-4 p-4 text-left sm:p-5"
+      className="vl-card relative flex w-full items-center gap-4 p-4 text-left sm:p-4"
       style={{
-        borderColor: selected ? "#789574" : "var(--vl-line)",
+        borderColor: selected ? "#7884c4" : "var(--vl-line)",
         background: selected
-          ? "#EAF0E4"
+          ? "#e8edff"
           : undefined,
         boxShadow: selected
           ? "none"
@@ -64,7 +64,7 @@ export function VoiceCard({
         disabled={playState === "loading"}
         aria-label={isPlaying ? `Stop ${voice.label} preview` : `Play ${voice.label} preview`}
         onClick={toggleSample}
-        className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl transition-colors"
+        className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors"
         style={{
           background: isPlaying ? "var(--color-vl-coral)" : "var(--color-vl-coral-tint)",
           color: isPlaying ? "var(--vl-surface-solid)" : "var(--color-vl-coral-deep)",
@@ -82,7 +82,7 @@ export function VoiceCard({
         )}
       </button>
 
-      <button type="button" onClick={onSelect} aria-pressed={selected} className="min-w-0 flex-1 text-left">
+      <button type="button" onClick={onSelect} aria-pressed={selected} className="min-h-11 min-w-0 flex-1 text-left">
         <span className="flex items-center gap-2.5">
           <span className="text-[15px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>
             {voice.label}

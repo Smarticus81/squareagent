@@ -1,66 +1,36 @@
 import { useEffect, useRef } from "react";
-import { createPresenceMeter, type PresenceMeter } from "@workspace/voicelab-client/presence-meter";
+import { mountOrb, mountWater, type PresenceState } from "@workspace/voicelab-client/scene";
+export type { PresenceState } from "@workspace/voicelab-client/scene";
 
-export type PresenceState = "dormant" | "ready" | "listening" | "thinking" | "speaking" | "connecting" | "error";
+export function Horizon() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => mountWater(ref.current!), []);
+  return <div className="tidal-sky" aria-hidden="true"><canvas ref={ref} /></div>;
+}
 
-/**
- * The assistant's presence, as it appears in the dashboard and on the
- * landing page. Same rules as the live surface: colour follows real state,
- * and the glow only moves with the assistant's actual audio.
- */
-export function Presence({
-  state,
-  stream = null,
-  size = 200,
-  onClick,
-  label,
-  className = "",
-}: {
+export function Presence({ state, stream = null, size, onClick, label, className = "", waves = false }: {
   state: PresenceState;
   stream?: MediaStream | null;
   size?: number;
   onClick?: () => void;
   label: string;
   className?: string;
+  waves?: boolean;
 }) {
-  const ref = useRef<HTMLButtonElement | null>(null);
-  const meter = useRef<PresenceMeter | null>(null);
-  const stateRef = useRef(state);
-  const level = useRef(0);
-
-  useEffect(() => { stateRef.current = state; }, [state]);
-
+  const ref = useRef<HTMLCanvasElement>(null);
+  const orb = useRef<ReturnType<typeof mountOrb> | null>(null);
   useEffect(() => {
-    if (!stream) return;
-    const m = createPresenceMeter(stream);
-    meter.current = m;
-    return () => { m?.dispose(); if (meter.current === m) meter.current = null; };
-  }, [stream]);
-
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const target = stateRef.current === "speaking" ? (meter.current?.level() ?? 0) : 0;
-      level.current += (target - level.current) * (target > level.current ? 0.4 : 0.12);
-      ref.current?.style.setProperty("--lvl", level.current.toFixed(3));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    orb.current = mountOrb(ref.current!);
+    return () => orb.current?.dispose();
   }, []);
-
-  return (
-    <button
-      ref={ref}
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className={`vl-presence is-${state} ${className}`}
-      style={{ ["--presence-size" as string]: `${size}px`, ["--lvl" as string]: 0 }}
-    >
-      <span className="p-bloom" aria-hidden="true" />
-      <span className="p-ring" aria-hidden="true" />
-      <span className="p-core" aria-hidden="true"><span className="p-sheen" /></span>
-    </button>
-  );
+  useEffect(() => { orb.current?.listen(stream); }, [stream]);
+  const props = {
+    className: `tidal-orb is-${state} ${className}`,
+    style: size ? { ["--orb-size" as string]: `${size}px` } : undefined,
+    "data-waves": waves ? "" : undefined,
+    "aria-label": label,
+  };
+  const image = <canvas ref={ref} data-state={state} aria-hidden="true" />;
+  return onClick ? <button type="button" {...props} onClick={onClick}>{image}</button>
+    : <div role="img" {...props}>{image}</div>;
 }

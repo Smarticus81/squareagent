@@ -1,3 +1,6 @@
+import { Studio } from "@/components/studio";
+import { defaultWakePhraseFor } from "@workspace/voicelab-core/agent-profile";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
@@ -24,6 +27,7 @@ import {
 } from "@/components/onboarding/motion";
 import {
   ArrowRight,
+  ArrowUpRight,
   BarChart3,
   CheckCircle2,
   Coffee,
@@ -58,7 +62,7 @@ const STEP_PROGRESS: Record<StepId, number> = {
   connect: 0.46,
   teach: 0.62,
   voice: 0.78,
-  ready: 0.94,
+  ready: 1,
 };
 
 interface VenueType {
@@ -123,6 +127,7 @@ interface PersistedState {
   step?: StepId;
   name?: string;
   venueTypeId?: string;
+  venueId?: number;
   voice?: string;
 }
 
@@ -149,6 +154,7 @@ function getAuthHeader(): Record<string, string> {
 
 export default function Onboarding() {
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
   const searchString = useSearch();
   const reduced = useReducedMotion();
 
@@ -179,6 +185,7 @@ export default function Onboarding() {
   const [locations, setLocations] = useState<SquareLocation[]>([]);
   const [connecting, setConnecting] = useState(false);
   const [selectedVenueId, setSelectedVenueId] = useState<number | null>(null);
+  const linkedVenues = venues?.filter(v => v.squareLocationId) ?? [];
   const [squareConnected, setSquareConnected] = useState(false);
   const [connectedLocationName, setConnectedLocationName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +210,7 @@ export default function Onboarding() {
     (next: StepId) => {
       setDirection(STEP_ORDER.indexOf(next) >= STEP_ORDER.indexOf(step) ? 1 : -1);
       setError(null);
+      window.scrollTo({top:0, behavior:"instant"});
       setStep(next);
     },
     [step],
@@ -215,6 +223,7 @@ export default function Onboarding() {
         step: step === "teach" ? "connect" : step,
         name,
         venueTypeId: venueTypeId ?? undefined,
+        venueId: selectedVenueId ?? (venues ? undefined : persisted.venueId),
         voice,
       };
       sessionStorage.setItem(STATE_KEY, JSON.stringify(state));
@@ -222,7 +231,7 @@ export default function Onboarding() {
     } catch {
       /* storage unavailable — the flow still works, it just won't resume */
     }
-  }, [step, name, venueTypeId, voice]);
+  }, [step, name, venueTypeId, voice, selectedVenueId, venues, persisted.venueId]);
 
   /* Auth guard */
   useEffect(() => {
@@ -279,13 +288,13 @@ export default function Onboarding() {
 
   /* Already connected via an existing venue */
   useEffect(() => {
-    if (venues && venues.length > 0 && !squareConnected) {
-      const v = venues[0];
+    const v = venues?.find(venue => venue.squareLocationId && venue.id === persisted.venueId) ?? venues?.find(venue => venue.squareLocationId);
+    if (v && !squareConnected) {
       setSquareConnected(true);
       setSelectedVenueId(v.id);
       setConnectedLocationName(v.squareLocationName ?? v.name ?? null);
     }
-  }, [venues, squareConnected]);
+  }, [venues, squareConnected, persisted.venueId]);
 
   /* Teach step: fetch the real catalog while the sequence plays */
   useEffect(() => {
@@ -393,7 +402,7 @@ export default function Onboarding() {
       const body: Record<string, unknown> = {
         organizationId: auth.organizationId,
         displayName: name.trim(),
-        wakePhrase: "Hey Voyce",
+        wakePhrase: defaultWakePhraseFor(name),
         voicePipelineProvider: "openai_realtime_webrtc",
         voicePipelineConfig: { voice },
         noiseMode: "standard",
@@ -422,6 +431,7 @@ export default function Onboarding() {
       sessionStorage.removeItem(STATE_KEY);
       sessionStorage.removeItem(LEGACY_NAME_KEY);
 
+      void queryClient.invalidateQueries({queryKey:["/api/v1/agent-profiles"]});
       // Exchange code and open the live assistant
       try {
         const exchangeBody: Record<string, unknown> = {};
@@ -447,11 +457,8 @@ export default function Onboarding() {
           const profileParam = profileId
             ? `&agentProfileId=${encodeURIComponent(profileId)}`
             : "";
-          window.open(
-            `${baseUrl}?code=${encodeURIComponent(code)}${profileParam}`,
-            "_blank",
-            "noopener,noreferrer",
-          );
+          window.location.replace(`${baseUrl}?code=${encodeURIComponent(code)}${profileParam}`);
+          return;
         }
       } catch {
         // Non-fatal — still land on the assistants page.
@@ -493,7 +500,10 @@ export default function Onboarding() {
   const rv = reduced ? riseVariantsReduced : riseVariants;
 
   return (
-    <div className="vl-auth-shell relative flex flex-1 flex-col overflow-hidden">
+    <div className="studio-shell guide">
+      <Studio name={name.trim() || "Your assistant"} detail={step === "voice" ? selectedVoice.label : step === "ready" ? defaultWakePhraseFor(name) : connectedLocationName || venueType?.label || "Guided setup"}
+        phase={step === "connect" || step === "teach" ? 1 : step === "voice" || step === "ready" ? 2 : 0} busy={connecting || saving || step === "teach"}/>
+      <div className="studio-body">
       <OnboardingChrome
         progress={STEP_PROGRESS[step]}
         stepLabel={STEP_LABELS[step]}
@@ -501,7 +511,7 @@ export default function Onboarding() {
         onBack={() => backTarget && goTo(backTarget)}
       />
 
-      <div className="flex flex-1 items-center justify-center px-4 pb-16 pt-28 sm:px-6">
+      <div className="guide-content">
         <AnimatePresence mode="wait" custom={direction} initial={false}>
           <motion.section
             key={step}
@@ -510,7 +520,7 @@ export default function Onboarding() {
             initial="enter"
             animate="center"
             exit="exit"
-            className={`w-full ${step === "welcome" ? "max-w-2xl" : "max-w-lg"}`}
+            className="w-full"
           >
             {/* ── Welcome: what kind of place ─────────────────────── */}
             {step === "welcome" && (
@@ -518,11 +528,11 @@ export default function Onboarding() {
                 <StepHeading
                   rv={rv}
                   eyebrow="Welcome to VoyceLab"
-                  sub="We'll shape your assistant around the room it works."
+                  sub="We’ll use this to suggest names and sample requests."
                 >
-                  What kind of place do you <em>run?</em>
+                  Where do you <em>work?</em>
                 </StepHeading>
-                <motion.div variants={rv} className="mt-9 grid gap-3 sm:grid-cols-2">
+                <motion.div variants={rv} className="venue-choices">
                   {VENUE_TYPES.map((t) => {
                     const Icon = t.icon;
                     const active = venueTypeId === t.id;
@@ -536,9 +546,9 @@ export default function Onboarding() {
                           setVenueTypeId(t.id);
                           goTo("name");
                         }}
-                        className="vl-card flex items-center gap-4 p-5 text-left"
+                        className="venue-choice"
                         style={{
-                          borderColor: active ? "rgba(255,122,77,0.5)" : undefined,
+                          borderColor: active ? "#737ACA" : undefined,
                         }}
                       >
                         <span
@@ -565,6 +575,7 @@ export default function Onboarding() {
                             {t.tagline}
                           </span>
                         </span>
+                        <ArrowUpRight className="choice-arrow" size={18} />
                       </motion.button>
                     );
                   })}
@@ -574,7 +585,7 @@ export default function Onboarding() {
                   className="mt-7 text-center text-[12.5px]"
                   style={{ color: "var(--color-vl-ink-faint)" }}
                 >
-                  About three minutes, start to first pour.
+                  About three minutes. You can finish later.
                 </motion.p>
               </>
             )}
@@ -590,14 +601,13 @@ export default function Onboarding() {
                 <StepHeading
                   rv={rv}
                   eyebrow="The introduction"
-                  sub="Your team will say it out loud all day — pick something that pours well."
+                  sub="Pick a name that’s easy to say across the room."
                 >
                   Give your assistant a <em>name.</em>
                 </StepHeading>
 
                 <motion.div variants={rv} className="mt-9">
                   <input
-                    autoFocus
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder={namePlaceholder}
@@ -627,7 +637,7 @@ export default function Onboarding() {
                       style={
                         name === n
                           ? {
-                              borderColor: "rgba(255,122,77,0.5)",
+                              borderColor: "#737ACA",
                               color: "var(--color-vl-coral-deep)",
                             }
                           : undefined
@@ -670,9 +680,9 @@ export default function Onboarding() {
                 <StepHeading
                   rv={rv}
                   eyebrow="The connection"
-                  sub={`One tap, and ${name.trim() || "your assistant"} studies your real menu, prices, and locations.`}
+                  sub={`Let ${name.trim() || "your assistant"} use your menu and prices, or come back to this later.`}
                 >
-                  Connect Square. <em>Watch it learn.</em>
+                  Connect <em>Square.</em>
                 </StepHeading>
 
                 <motion.div variants={rv} className="mt-8">
@@ -701,9 +711,15 @@ export default function Onboarding() {
                         style={{ color: "var(--color-vl-success)" }}
                       />
                       <div>
-                        <p className="text-[14px] font-semibold" style={{ color: "var(--color-vl-ink)" }}>
-                          {connectedLocationName ?? "Square connected"}
-                        </p>
+                        {linkedVenues.length > 1 ? <select className="vl-input" aria-label="Square location" value={selectedVenueId ?? ""} onChange={e => {
+                          const venue = linkedVenues.find(v => v.id === Number(e.target.value));
+                          if (!venue) return;
+                          setSelectedVenueId(venue.id);
+                          setConnectedLocationName(venue.squareLocationName ?? venue.name);
+                          setTaughtVenueId(null);
+                        }}>
+                          {linkedVenues.map(v => <option key={v.id} value={v.id}>{v.squareLocationName ?? v.name}</option>)}
+                        </select> : <p className="text-[14px] font-semibold">{connectedLocationName ?? "Square connected"}</p>}
                         <p className="mt-0.5 text-[12px]" style={{ color: "var(--color-vl-ink-muted)" }}>
                           Square is connected and ready.
                         </p>
@@ -846,7 +862,7 @@ export default function Onboarding() {
                 <StepHeading
                   rv={rv}
                   eyebrow="The audition"
-                  sub="Tap play — every voice auditions with a line from your world."
+                  sub="Press play to listen. Select the voice you want to keep."
                 >
                   How should <em>{name.trim() || "it"}</em> sound?
                 </StepHeading>
@@ -883,7 +899,7 @@ export default function Onboarding() {
                 <StepHeading
                   rv={rv}
                   eyebrow="The first shift"
-                  sub="Here's the spec card. Say the word and start talking."
+                  sub="Check your settings before you start."
                 >
                   <em>{name.trim() || "Your assistant"}</em> is ready to work.
                 </StepHeading>
@@ -907,7 +923,7 @@ export default function Onboarding() {
                     dim={!(catalog.status === "done" && catalog.count > 0)}
                   />
                   <TicketRow label="Voice" value={`${selectedVoice.label} · ${selectedVoice.tone}`} />
-                  <TicketRow label="Wake phrase" value="“Hey Voyce”" last />
+                  <TicketRow label="Wake phrase" value={`“${defaultWakePhraseFor(name)}”`} last />
                 </motion.div>
 
                 <ErrorLine error={error} />
@@ -915,7 +931,7 @@ export default function Onboarding() {
                 <motion.div variants={rv}>
                   <button
                     type="button"
-                    disabled={saving || !name.trim()}
+                    disabled={saving || !name.trim() || (!venues && Boolean(persisted.venueId))}
                     onClick={handleLaunch}
                     className="vl-btn-primary mt-6 inline-flex w-full items-center justify-center gap-2 text-[15px]"
                     style={{ padding: "0.9rem 1.4rem" }}
@@ -934,13 +950,14 @@ export default function Onboarding() {
                     className="mt-3 text-center text-[12.5px]"
                     style={{ color: "var(--color-vl-ink-faint)" }}
                   >
-                    Opens live in a new tab — go ahead, say hello.
+                    Opens on this device. You can return to your workspace anytime.
                   </p>
                 </motion.div>
               </>
             )}
           </motion.section>
         </AnimatePresence>
+      </div>
       </div>
     </div>
   );

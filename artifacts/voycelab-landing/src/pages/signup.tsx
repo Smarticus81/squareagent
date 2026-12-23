@@ -42,7 +42,7 @@ export default function Signup() {
     <AuthShell>
       <AuthHeader
         title="Start free"
-        subtitle={hasPendingPlan ? "Create your account, then finish secure checkout." : "14 days free. No card required. Takes about a minute."}
+        subtitle={hasPendingPlan ? "Create your account, then finish secure checkout." : "14 days free. No card required."}
       />
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-4">
@@ -112,17 +112,12 @@ export default function Signup() {
           className="vl-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
         >
           {signup.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {signup.isPending ? "Creating your account…" : hasPendingPlan ? "Create account and continue" : "Start free — no card required"}
+          {signup.isPending ? "Creating your account…" : hasPendingPlan ? "Create account and continue" : "Start free trial"}
         </button>
-
-        <div className="rounded-2xl border border-vl-line bg-vl-cream px-4 py-3 text-[12px] leading-5 text-vl-ink-muted">
-          <p className="font-medium text-vl-ink-soft">What happens next</p>
-          <p className="mt-1">Create the account, connect Square, then set up your venue assistant. No sales call required.</p>
-        </div>
 
         <p className="flex items-center justify-center gap-1.5 pt-1 text-[12px] text-vl-ink-faint">
           <ShieldCheck className="h-3.5 w-3.5" />
-          Disconnect Square anytime. Your data stays yours.
+          You can connect Square during setup or later.
         </p>
       </form>
 

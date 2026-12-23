@@ -49,23 +49,13 @@ export function Logo({ className, iconOnly = false, size = "md", variant = "dark
   );
 }
 
-/**
- * The wordmark is a small presence dot and the name. The dot is the same
- * object the product is built around, at the smallest size it reads.
- */
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span
-        aria-hidden="true"
-        className="block h-3.5 w-3.5 rounded-full"
-        style={{
-          background:
-            "radial-gradient(circle at 34% 30%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.3) 25%, transparent 50%), radial-gradient(circle, #B5C8A9 0%, #789574 100%)",
-          boxShadow: "0 0 12px rgba(159,185,145,0.3)",
-        }}
-      />
-      <span className="text-[17px] font-medium tracking-[-.05em]" style={{ color: "var(--color-vl-ink)" }}>VoyceLab</span>
+    <span className={cn("tide-logo", className)}>
+      <svg aria-hidden="true" viewBox="0 0 38 34" width="37" height="34" fill="none" stroke="currentColor" strokeWidth="3.7" strokeLinecap="round">
+        <path d="M3 15v5M9.4 9v16M15.8 4v26M22.2 9v16M28.6 5v15M35 9v4"/>
+      </svg>
+      VoyceLab
     </span>
   );
 }

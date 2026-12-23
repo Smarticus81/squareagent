@@ -1,83 +1,142 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, AudioLines, Check, Mic, Square, ShieldCheck } from "lucide-react";
-import { useVoycelabDemoRealtime, type DemoAgentState } from "@/hooks/use-voycelab-demo-realtime";
-import { Presence, type PresenceState } from "@/components/presence";
+import { ArrowDown, ArrowRight, ArrowUpRight, AudioLines, Mic, Play, Square, Volume2, VolumeX, X } from "lucide-react";
+import { useVoycelabDemoRealtime } from "@/hooks/use-voycelab-demo-realtime";
+import { useTide } from "@/hooks/use-tide";
+import { Horizon, Presence } from "@/components/presence";
 
-const presenceState = (state: DemoAgentState): PresenceState =>
-  (["connecting", "listening", "thinking", "speaking", "error"].includes(state) ? state as PresenceState : "ready");
+const lights = ["dawn", "lagoon", "sunset"];
+const phrases = [
+  { label: "Orders", question: "Two iced lattes, please.", answer: "Two iced lattes. That’s $12.", result: "Open ticket", items: [["2 × Iced latte","$12.00"],["Total","$12.00"]] },
+  { label: "Inventory", question: "How much oat milk is left?", answer: "Six cartons left. That’s two below your usual minimum.", result: "Stock check", items: [["Oat milk","6 cartons"],["Minimum","8 cartons"]] },
+  { label: "Sales", question: "How did we do today?", answer: "You took $2,840 across 142 orders. The latte was your bestseller.", result: "Daily summary", items: [["Orders","142"],["Average ticket","$20.00"],["Sales","$2,840.00"]] },
+];
+
+function Walkthrough() {
+  const [index, setIndex] = useState(0);
+  const example = phrases[index];
+  return (
+    <section id="how-it-works" className="tide-tour" aria-labelledby="tour-title">
+      <div className="tour-inner">
+        <div>
+          <p className="tide-cap">How it works</p>
+          <h2 id="tour-title">A shift <em>with Nova.</em></h2>
+          <p className="tour-intro">Choose a request to see how your assistant works with Square.</p>
+          <div className="tour-choices">
+            {phrases.map(({label,question},n) => <button key={label} aria-pressed={index === n} onClick={() => setIndex(n)}>
+              <span>0{n+1}</span>{question}<ArrowUpRight size={19} />
+            </button>)}
+          </div>
+        </div>
+        <div className="tour-paper" aria-live="polite" data-light={lights[index]}>
+          <Presence state="ready" label="Nova" size={78} waves />
+          <div className="tour-answer" key={index}>
+            <p>“{example.answer}”</p>
+            <div className="ticket">
+              <p className="tide-cap">{example.result} · Example</p>
+              {example.items.map(([name,value]) => <div className="lx-ticket-row" key={name}><span>{name}</span><span>{value}</span></div>)}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="tour-end">
+        <h2>Give your venue <em>a voice.</em></h2>
+        <Link href="/signup" className="vl-btn-primary">Create your assistant <ArrowRight size={16}/></Link>
+        <p>14 days free · No card required</p>
+      </div>
+    </section>
+  );
+}
 
 export default function Landing() {
   const demo = useVoycelabDemoRealtime();
-  const busy = demo.agentState === "connecting";
-  const lastAgent = [...demo.conversation].reverse().find(m => m.role !== "user")?.content;
+  const tide = useTide();
+  const [light, setLight] = useState(0);
+  const [showDemo, setShowDemo] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [offscreen, setOffscreen] = useState(false);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const lastAgent = [...demo.conversation].reverse().find(m => m.role === "agent")?.content;
   const lastUser = [...demo.conversation].reverse().find(m => m.role === "user")?.content;
-  const status = busy ? "Connecting" : demo.agentState === "listening" ? "Listening to you" : demo.agentState === "speaking" ? "Nova is speaking" : demo.agentState === "thinking" ? "Taking care of it" : demo.agentState === "error" ? "Let's try again" : "A little space to try it";
-  function toggleDemo() { if (!busy) void (demo.isLive ? demo.disconnect() : demo.connect()); }
+  useEffect(() => {
+    if (window.location.hash === "#how-it-works") document.getElementById("how-it-works")?.scrollIntoView();
+  }, []);
+  useEffect(() => {
+    if (!showDemo || !stopRef.current) return;
+    stopRef.current.focus({preventScroll:true});
+    const observer = new IntersectionObserver(([entry]) => setOffscreen(!entry.isIntersecting), {rootMargin:"-80px 0px 0px"});
+    observer.observe(stopRef.current);
+    return () => observer.disconnect();
+  }, [showDemo]);
+
+  function begin() {
+    tide.stop();
+    demo.clearConversation();
+    setShowDemo(true);
+    void demo.connect();
+  }
+  async function end() {
+    if (ending) return;
+    setEnding(true);
+    await demo.disconnect();
+    setShowDemo(false);
+    setEnding(false);
+    requestAnimationFrame(() => startRef.current?.focus({preventScroll:true}));
+  }
+  const status = {idle:"Conversation ended", connecting:"Connecting…", speaking:"Nova is speaking", listening:"I’m listening.", thinking:"One moment…", error:"Let’s try again."}[demo.agentState];
   return (
     <div className="vl-landing">
-      <section className="zen-hero" aria-labelledby="hero-title">
-        <div className="vl-rise"><span className="vl-chip"><span className="h-1.5 w-1.5 rounded-full bg-vl-success" /> More presence. Less screen.</span></div>
-        <h1 id="hero-title" className="vl-display vl-rise mx-auto mt-7 max-w-3xl text-[clamp(2.8rem,6.5vw,5.4rem)]" style={{ animationDelay: "60ms" }}>A quieter way<br />to <em>run the room.</em></h1>
-        <p className="vl-rise mx-auto mt-6 max-w-[400px] text-[15px] leading-7 text-vl-ink-muted" style={{ animationDelay: "120ms" }}>Your voice. A capable assistant. Orders, stock and the day's numbers, handled in the flow of service.</p>
-        <div className="vl-rise mt-7 flex flex-wrap items-center justify-center gap-3" style={{ animationDelay: "180ms" }}>
-          <Link href="/signup" className="vl-btn-primary">Find your flow <ArrowRight size={15} /></Link>
-          <a href="#voice-space" className="vl-btn-ghost">Meet your assistant <AudioLines size={16} /></a>
-        </div>
-        <p className="mt-4 text-[11px] text-vl-ink-muted">14 days on us · no card needed</p>
-
-        <div id="voice-space" className="zen-voice-space vl-rise" style={{ animationDelay: "240ms" }}>
-          <div className="zen-space-top"><span className="flex items-center gap-2"><AudioLines size={15} /> THE VOICE SPACE</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-vl-success" /> Demo venue</span></div>
-          <div className="zen-demo-stage">
-            <div className="zen-demo-presence">
-              <Presence state={presenceState(demo.agentState)} stream={demo.assistantStream} size={154} label={busy ? "Connecting to Nova" : demo.isLive ? "End conversation with Nova" : "Start a conversation with Nova"} onClick={toggleDemo} />
-              <span className="zen-demo-status" role="status"><i />{status}</span>
+      <section className={`tidal-hero ${showDemo ? "demo-open" : ""}`} data-light={lights[light]} aria-labelledby="hero-title">
+        <Horizon />
+        <div className="tidal-stage">
+          {!showDemo ? <div className="tidal-copy" key="intro">
+            <p className="tide-cap"><i/>Voice AI for hospitality</p>
+            <h1 id="hero-title">Run the room.<br/><em>Just speak.</em></h1>
+            <p className="tidal-sub">Take orders, check stock, and track sales in Square without taking your eyes off your guests.</p>
+            <div className="tidal-actions">
+              <button ref={startRef} className="vl-btn-primary" onClick={begin}><AudioLines size={20}/>Talk to Nova</button>
+              <a href="#how-it-works" className="tour-link"><span><Play size={13} fill="currentColor"/></span>See how it works</a>
             </div>
-            <div className="zen-demo-copy">
-              <p className="vl-eyebrow">Meet Nova</p>
-              <h2 className="mt-3 text-[26px] font-normal tracking-[-.04em]">Say it naturally.</h2>
-              <p className="mt-3 text-[13px] leading-6 text-vl-ink-muted">Tap the light and try a real conversation in our demo bar.</p>
-              <div className="mt-5">
-                <p className="zen-example">“Two Old Fashioneds, please.”</p>
-                <p className="zen-example">“What are we running low on?”</p>
-              </div>
-              <button type="button" className={demo.isLive ? "vl-btn-outline mt-3" : "vl-btn-primary mt-3"} onClick={toggleDemo} disabled={busy}>
-                {demo.isLive ? <Square size={12} /> : <Mic size={14} />}{busy ? "Connecting…" : demo.isLive ? "End conversation" : "Try a conversation"}
-              </button>
+          </div> : <div className="tidal-copy demo-copy" key="demo">
+            <p className="tide-cap"><i/>Nova · Demo bar</p>
+            <h1 id="hero-title" role="status">{status}</h1>
+            {demo.error ? <p role="alert" className="tidal-sub">{/permission|microphone|device|mediaDevices|notallowed/i.test(demo.error) ? "Allow microphone access in your browser to talk to Nova." : "Voice is unavailable right now. Try again or explore an example below."}</p> :
+              <div aria-live="polite" className="demo-transcript">
+                <p>{demo.partialTranscript || lastUser}</p><p>{lastAgent || "Try saying “Two Old Fashioneds, please.”"}</p>
+              </div>}
+            {demo.order.length > 0 && <div className="demo-items">
+              {demo.order.map(item => <div key={item.name} className="lx-ticket-row"><span>{item.quantity} × {item.name}</span><span>${(item.price * item.quantity).toFixed(2)}</span></div>)}
+              <div className="lx-ticket-row"><strong>Demo total</strong><strong>${demo.orderTotal.toFixed(2)}</strong></div>
+            </div>}
+            <div className="tidal-actions">
+              <button ref={stopRef} className="vl-btn-primary" disabled={ending} onClick={end}>{demo.isLive ? <><Square size={12} fill="currentColor"/>End conversation</> : <><X size={16}/>Close demo</>}</button>
+              {!demo.isLive && <button className="tour-link" onClick={begin}><Mic size={16}/>Try again</button>}
+              {demo.agentState === "speaking" && <button className="tour-link" onClick={demo.interrupt}>Interrupt</button>}
             </div>
+            <p className="mt-5 text-[13px]">Practice only. No orders reach your venue.</p>
+          </div>}
+          <div className="tidal-center">
+            <Presence waves state={demo.agentState === "idle" ? "ready" : demo.agentState} stream={demo.agentState === "listening" ? demo.microphone : demo.agentState === "speaking" ? demo.assistantStream : null}
+              label={!demo.isLive ? "Start a voice demo with Nova" : demo.agentState === "speaking" ? "Interrupt Nova" : "End voice demo"}
+              onClick={!demo.isLive ? begin : demo.agentState === "speaking" ? demo.interrupt : end} />
           </div>
-          {(lastUser || lastAgent || demo.partialTranscript || demo.error) && <div className="mx-auto mb-6 max-w-xl space-y-2 border-t pt-5" style={{ borderColor: "var(--vl-line)" }} aria-live="polite">
-            {(demo.partialTranscript || lastUser) && <p className="text-[13px] text-vl-ink-muted">{demo.partialTranscript || lastUser}</p>}
-            {lastAgent && <p className="text-[18px] leading-7">{lastAgent}</p>}
-            {demo.error && <p role="alert" className="text-[13px] text-vl-danger">{demo.error}</p>}
-          </div>}
-          {demo.order.length > 0 && <div className="mx-auto mb-5 max-w-sm rounded-2xl bg-white p-5 text-left">
-            <p className="vl-eyebrow mb-3">Your demo ticket</p>
-            {demo.order.map(item => <div key={item.name} className="lx-ticket-row"><span>{item.quantity} × {item.name}</span><span>${(item.price * item.quantity).toFixed(2)}</span></div>)}
-            <div className="mt-3 flex justify-between text-[14px]"><span>Total</span><strong>${demo.orderTotal.toFixed(2)}</strong></div>
-          </div>}
-          <div className="zen-bottom-note"><ShieldCheck size={13} /> A practice space. Your real venue stays untouched.</div>
         </div>
-        <p className="mt-8 flex items-center justify-center gap-2 text-[12px] text-vl-ink-muted"><span className="inline-grid h-4 w-4 place-items-center rounded-[4px] border border-current"><span className="h-1.5 w-1.5 rounded-[1px] border border-current" /></span> Made to work with Square</p>
-      </section>
-
-      <section className="zen-section" id="how-it-works" aria-labelledby="flow-title">
-        <div className="zen-section-heading">
-          <div><p className="vl-eyebrow mb-4">Less between you and your work</p><h2 id="flow-title" className="vl-section-heading">Stay with your people.<br /><em>We'll handle the details.</em></h2></div>
-          <p className="max-w-sm text-[14px] leading-7 text-vl-ink-muted">From the first order to the last count, your assistant works with the systems you already use. Just ask, check, and carry on.</p>
+        <div className="tidal-foot">
+          <button className="sound-switch" onClick={tide.toggle} aria-pressed={tide.playing} disabled={showDemo} aria-label="Ambient sound">
+            {tide.playing ? <Volume2 size={17}/> : <VolumeX size={17}/>} Sound {tide.playing ? "on" : "off"}
+          </button>
+          <a href="#how-it-works" className="tide-down" aria-label="Scroll to examples"><ArrowDown size={19}/></a>
+          <div className="light-pick" role="group" aria-label="Atmosphere">
+            <span key={light}>{lights[light]}</span>
+            {lights.map((mode,i) => <button key={mode} className={mode} onClick={() => setLight(i)} aria-label={mode + " light"} aria-pressed={light===i}><i/></button>)}
+          </div>
         </div>
-        {[
-          ["01", "Make a little introduction.", "Name your assistant. Choose a voice that feels at home, and connect your Square venue."],
-          ["02", "Speak in your own words.", "Build a ticket, check stock, or ask how the night is going. Interrupt and correct naturally."],
-          ["03", "Keep the room moving.", "See what happened at a glance. Review important actions before they go through. Stay in control."],
-        ].map(([number, title, copy]) => <div className="zen-step" key={number}><span className="zen-step-num">{number}</span><h3 className="text-[21px] font-normal tracking-tight">{title}</h3><p className="text-[14px] leading-7 text-vl-ink-muted">{copy}</p></div>)}
       </section>
-
-      <section className="mx-5 mb-10 rounded-[32px] bg-[#EAF0E4] px-6 py-20 text-center sm:mx-8">
-        <p className="vl-eyebrow">Room to breathe</p><h2 className="vl-section-heading mx-auto mt-5 max-w-xl">Good service starts<br />with being present.</h2>
-        <p className="mx-auto mt-5 max-w-sm text-[14px] leading-7 text-vl-ink-muted">Bring a little ease to your next shift. Your assistant is ready when you are.</p>
-        <Link href="/signup" className="vl-btn-primary mt-7">Create your assistant <ArrowRight size={15} /></Link>
-        <p className="mt-5 flex items-center justify-center gap-2 text-[11px] text-vl-ink-muted"><Check size={12} /> No new hardware. Any phone, tablet or browser.</p>
-      </section>
+      {demo.isLive && offscreen && <button className="vl-btn-primary end-floating" onClick={end} disabled={ending}>
+        <Square size={12} fill="currentColor"/> End conversation
+      </button>}
+      <Walkthrough />
     </div>
   );
 }

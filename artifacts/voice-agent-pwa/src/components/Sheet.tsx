@@ -66,7 +66,7 @@ export function Sheet({ open, screen, onScreen, onClose, screenWakeStatus }: Pro
             <CloseGlyph />
           </button>
         </div>
-        <div className="sheet-body">
+        <div key={screen} className="sheet-body">
           {screen === "ticket" && showTicket ? <TicketScreen /> : <SettingsScreen screenWakeStatus={screenWakeStatus} />}
         </div>
       </section>

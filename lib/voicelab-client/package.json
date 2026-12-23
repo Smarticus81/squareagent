@@ -12,7 +12,9 @@
     "./live-browser": "./src/live-browser.ts",
     "./voice-termination": "./src/voice-termination.ts",
     "./voice-prefs": "./src/voice-prefs.ts",
-    "./presence-meter": "./src/presence-meter.ts"
+    "./presence-meter": "./src/presence-meter.ts",
+    "./scene": "./src/scene.ts",
+    "./scene.css": "./src/scene.css"
   },
   "scripts": {
     "typecheck": "tsc --build",

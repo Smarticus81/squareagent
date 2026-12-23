@@ -4,15 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { rememberIntendedPath } from "@/lib/post-login-redirect";
 import { useVenues } from "@/hooks/use-venues";
-import { Presence } from "@/components/presence";
+import { ArrowRight, AudioLines, ChevronLeft, ChevronRight, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Horizon, Presence } from "@/components/presence";
 
-/**
- * Home — your assistant.
- *
- * One presence, its name, where it runs, and the single thing you came here
- * to do: open it on a device behind the bar. Everything else is a quiet
- * link. Multiple assistants become a short list under the primary one.
- */
 export default function Assistants() {
   const [, setLocation] = useLocation();
   const { data: auth, isLoading } = useAuth();
@@ -20,7 +14,7 @@ export default function Assistants() {
   const { data: profiles, isLoading: profilesLoading, error: profilesError } = useAgentProfiles();
   const deleteAssistant = useDeleteAssistant();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [launchIssue, setLaunchIssue] = useState<{ message: string; url?: string } | null>(null);
+  const [launchIssue, setLaunchIssue] = useState<{ message: string } | null>(null);
   const [launching, setLaunching] = useState(false);
 
   useEffect(() => {
@@ -45,20 +39,28 @@ export default function Assistants() {
       : defaultVenue
         ? `${defaultVenue.squareLocationName ?? defaultVenue.name}`
         : "No venue yet";
-    const hasSquare = profile.venueId ? Boolean(venue?.squareLocationId) : Boolean(defaultVenue);
     return {
       id: profile.id,
       venueId: profile.venueId,
       name: profile.displayName,
       venue: venueLabel,
-      wakePhrase: profile.wakePhrase,
-      hasSquare,
+      wakePhrase: profile.wakeMode === "tap" || profile.noiseMode === "push_to_talk" ? "" : profile.wakePhrase,
       ready: !profile.venueId || Boolean(venue?.squareLocationId),
     };
   });
 
   const primary = list.find((a) => a.id === selectedId) ?? list[0] ?? null;
-  const others = list.filter((a) => a.id !== primary?.id);
+  const index = primary ? list.indexOf(primary) : 0;
+  function select(id: string) {
+    setLaunchIssue(null);
+    setSelectedId(id);
+  }
+  function open() {
+    if (launching) return;
+    if (!primary) setLocation("/onboarding");
+    else if (primary.ready) void launch(primary);
+    else setLocation("/services");
+  }
 
   async function launch(a: AssistantSummary) {
     setLaunchIssue(null);
@@ -71,126 +73,47 @@ export default function Assistants() {
   }
 
   return (
-    <div className="vl-page-shell flex flex-1 flex-col px-5 pb-24 pt-10 sm:px-8">
-      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
-        <div className="zen-workspace-head"><div><p className="vl-eyebrow">Your workspace</p><h1 className="vl-display mt-2 text-[30px]">A little room to focus.</h1></div><Link href="/assistants/new" className="vl-btn-outline">New assistant <span aria-hidden="true">+</span></Link></div>
-        {(venuesError || profilesError) && (
-          <p className="mb-6 rounded-2xl border px-4 py-3 text-[13px]" style={{ color: "var(--color-vl-danger)", borderColor: "rgba(255,107,107,0.22)", background: "rgba(255,107,107,0.08)" }}>
-            {venuesError?.message ?? profilesError?.message}
-          </p>
-        )}
-
-        {!primary ? (
-          <EmptyState onGuided={() => setLocation("/onboarding")} onCreate={() => setLocation("/assistants/new")} />
-        ) : (
-          <section className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-            <Presence state={primary.ready ? "ready" : "dormant"} size={180} label={primary.name} onClick={() => { void launch(primary); }} />
-            <p className="vl-eyebrow mt-10">{primary.venue}</p>
-            <h2 className="vl-display mt-3 text-[clamp(2rem,5vw,3.2rem)]">{primary.name}</h2>
-            <p className="mt-3 text-[15px]" style={{ color: "var(--color-vl-ink-muted)" }}>
-              {primary.ready
-                ? <>Wakes to <span style={{ color: "var(--color-vl-ink)" }}>“{primary.wakePhrase}”</span>{primary.hasSquare ? " · connected to Square" : ""}</>
-                : "Square isn't connected for this venue yet."}
-            </p>
-
-            <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
-              {primary.ready ? (
-                <button type="button" onClick={() => { void launch(primary); }} disabled={launching} className="vl-btn-primary min-w-48 justify-center px-6 py-3 text-[15px]">
-                  {launching ? "Opening…" : "Open on this device"}
-                </button>
-              ) : (
-                <button type="button" onClick={() => setLocation("/services")} className="vl-btn-primary min-w-48 justify-center px-6 py-3 text-[15px]">
-                  Connect Square
-                </button>
-              )}
-              <button type="button" onClick={() => setLocation(`/assistants/edit/${primary.id}`)} className="vl-btn-ghost min-w-32 justify-center px-6 py-3 text-[15px]">
-                Edit
-              </button>
-            </div>
-            {launchIssue && (
-              <p className="mt-4 max-w-sm text-[13px]" style={{ color: "var(--color-vl-danger)" }}>
-                {launchIssue.message}
-                {launchIssue.url && (
-                  <> <a href={launchIssue.url} target="_blank" rel="noopener noreferrer" className="underline">Open it here</a>.</>
-                )}
-              </p>
-            )}
-            <p className="mt-6 text-[12.5px]" style={{ color: "var(--color-vl-ink-faint)" }}>
-              Opens in a new tab. Add it to the home screen of the phone or tablet that stays behind the bar.
-            </p>
-
-            <div className="mt-12 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13.5px]">
-              <button type="button" className="transition-colors hover:text-white" style={{ color: "var(--color-vl-ink-muted)" }} onClick={() => setLocation("/assistants/new")}>
-                New assistant
-              </button>
-              <button type="button" className="transition-colors hover:text-white" style={{ color: "var(--color-vl-ink-muted)" }} onClick={() => setLocation("/services")}>
-                Connections
-              </button>
-              <button
-                type="button"
-                className="transition-colors hover:text-white"
-                style={{ color: "var(--color-vl-ink-faint)" }}
-                disabled={deleteAssistant.isPending}
-                onClick={() => {
-                  if (window.confirm(`Remove ${primary.name}? It will stop appearing in your workspace and its launch links will stop working.`)) {
-                    deleteAssistant.mutate(primary.id, { onSuccess: () => setSelectedId(null) });
-                  }
-                }}
-              >
-                {deleteAssistant.isPending ? "Removing…" : "Remove"}
-              </button>
-            </div>
-            {deleteAssistant.error && (
-              <p className="mt-3 text-[13px]" style={{ color: "var(--color-vl-danger)" }}>{deleteAssistant.error.message}</p>
-            )}
-          </section>
-        )}
-
-        <nav className="zen-checklist" aria-label="Workspace setup">
-          <Link href="/services"><span>{defaultVenue ? "✓" : "1"}</span>Connect your venue</Link>
-          <Link href={primary ? `/assistants/edit/${primary.id}` : "/onboarding"}><span>{primary ? "✓" : "2"}</span>Make it yours</Link>
-          <Link href="/assistants"><span>3</span>Start a conversation</Link>
-        </nav>
-        {others.length > 0 && (
-          <section className="mt-6 border-t pt-6" style={{ borderColor: "var(--vl-line)" }}>
-            <p className="vl-eyebrow mb-3">Other assistants</p>
-            <ul className="flex flex-col">
-              {others.map((a) => (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    onClick={() => { setLaunchIssue(null); setSelectedId(a.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-                    className="flex w-full items-center justify-between gap-4 border-b py-4 text-left transition-colors hover:text-white"
-                    style={{ borderColor: "var(--vl-line)" }}
-                  >
-                    <span className="flex items-center gap-3">
-                      <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: a.ready ? "var(--color-vl-success)" : "var(--color-vl-ink-faint)" }} />
-                      <span className="text-[15px]" style={{ color: "var(--color-vl-ink)" }}>{a.name}</span>
-                    </span>
-                    <span className="text-[13px]" style={{ color: "var(--color-vl-ink-muted)" }}>{a.venue}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+    <section className="workspace" data-light={["dawn","lagoon","sunset"][index % 3]}>
+      <Horizon/>
+      <div className="workspace-center">
+        {(venuesError || profilesError) && <p role="alert" className="text-sm text-vl-danger">{venuesError?.message ?? profilesError?.message}</p>}
+        <div className="workspace-switch">
+          {list.length > 1 && <button disabled={launching} aria-label="Previous assistant" onClick={() => select(list[(index - 1 + list.length) % list.length].id)}><ChevronLeft/></button>}
+          <Presence waves state={launching ? "connecting" : primary?.ready ? "ready" : "dormant"} label={primary ? "Open " + primary.name : "Guided setup"} onClick={open}/>
+          {list.length > 1 && <button disabled={launching} aria-label="Next assistant" onClick={() => select(list[(index + 1) % list.length].id)}><ChevronRight/></button>}
+        </div>
+        {primary ? <div key={primary.id} className="workspace-copy" aria-live="polite">
+          <p className="vl-eyebrow">{primary.venue}</p>
+          <h1>{primary.name}</h1>
+          <p>{primary.ready ? primary.wakePhrase ? <>Say <em>“{primary.wakePhrase}”</em> after opening.</> : "Tap to start after opening." : "Connect this venue to Square to start."}</p>
+          <div className="workspace-actions">
+            <button className="vl-btn-primary" onClick={open} disabled={launching}><AudioLines size={18}/>{launching ? "Opening…" : primary.ready ? "Open assistant" : "Connect Square"}</button>
+            <Link href={`/assistants/edit/${primary.id}`} className="vl-btn-outline"><SlidersHorizontal size={16}/>Edit</Link>
+          </div>
+          {launchIssue && <p role="alert" className="mt-4 text-sm text-vl-danger">{launchIssue.message}</p>}
+        </div> : <div className="workspace-copy">
+          <p className="vl-eyebrow">Your workspace</p>
+          <h1>Meet your <em>assistant.</em></h1>
+          <p>Choose a name, connect Square, and find a voice.</p>
+          <div className="workspace-actions">
+            <Link className="vl-btn-primary" href="/onboarding">Guide me <ArrowRight size={16}/></Link>
+            <Link className="vl-btn-outline" href="/assistants/new">Custom setup</Link>
+          </div>
+        </div>}
       </div>
-    </div>
-  );
-}
-
-function EmptyState({ onGuided, onCreate }: { onGuided: () => void; onCreate: () => void }) {
-  return (
-    <section className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-      <Presence state="dormant" size={160} label="No assistant yet" onClick={onGuided} />
-      <h2 className="vl-display mt-10 text-[clamp(2rem,5vw,3rem)]">Give your venue a voice.</h2>
-      <p className="mt-3 max-w-md text-[15px] leading-7" style={{ color: "var(--color-vl-ink-muted)" }}>
-        Name your assistant, connect Square, pick a voice. About three minutes.
-      </p>
-      <button type="button" onClick={onGuided} className="vl-btn-primary mt-8 min-w-48 justify-center px-6 py-3 text-[15px]">Set it up</button>
-      <button type="button" onClick={onCreate} className="mt-4 text-[13px] transition-colors hover:text-white" style={{ color: "var(--color-vl-ink-faint)" }}>
-        or use advanced setup
-      </button>
+      {primary && <div className="workspace-dock">
+        <Link href="/onboarding" className="vl-btn-outline"><Plus size={16}/> New assistant</Link>
+        {list.length > 1 && <select aria-label="Choose assistant" value={primary.id} disabled={launching} onChange={e => select(e.target.value)}>
+          {list.map((a,i) => <option key={a.id} value={a.id}>{i+1} · {a.name} — {a.venue}</option>)}
+        </select>}
+        <Link href="/assistants/new" className="tide-link">Custom setup</Link>
+        <button aria-label={"Remove " + primary.name} title="Remove assistant" disabled={launching || deleteAssistant.isPending} onClick={() => {
+          if (window.confirm(`Remove ${primary.name}? Its launch links will stop working. This cannot be undone.`)) {
+            deleteAssistant.mutate(primary.id, { onSuccess: () => setSelectedId(null) });
+          }
+        }}><Trash2 size={17}/></button>
+      </div>}
+      {deleteAssistant.error && <p role="alert" className="text-sm text-vl-danger">{deleteAssistant.error.message}</p>}
     </section>
   );
 }
@@ -200,6 +123,7 @@ interface AgentProfile {
   venueId: number | null;
   displayName: string;
   wakePhrase: string;
+  wakeMode?: string;
   voicePipelineProvider: string;
   noiseMode: string;
   allowedTools: string[];
@@ -212,7 +136,6 @@ interface AssistantSummary {
   name: string;
   venue: string;
   wakePhrase: string;
-  hasSquare: boolean;
   ready: boolean;
 }
 
@@ -251,8 +174,8 @@ function useDeleteAssistant() {
   });
 }
 
-/** Returns null on success, or a user-facing issue (with a manual link when the popup was blocked). */
-async function launchAssistant(venueId: number | null, agentProfileId: string): Promise<{ message: string; url?: string } | null> {
+/** Open in the same tab. The live surface has a direct link back to this workspace. */
+async function launchAssistant(venueId: number | null, agentProfileId: string): Promise<{ message: string } | null> {
   try {
     const token = localStorage.getItem("voycelab_token") || "";
     const res = await fetch("/api/auth/exchange/create", {
@@ -265,8 +188,7 @@ async function launchAssistant(venueId: number | null, agentProfileId: string): 
     const isLocalDev = !import.meta.env.PROD && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
     const baseUrl = isLocalDev ? `${window.location.protocol}//${window.location.hostname}:8081/` : `${window.location.origin}/agent/`;
     const url = `${baseUrl}?code=${encodeURIComponent(code)}&agentProfileId=${encodeURIComponent(agentProfileId)}`;
-    const opened = window.open(url, "_blank", "noopener,noreferrer");
-    if (!opened) return { message: "Your browser blocked the new tab.", url };
+    window.location.assign(url);
     return null;
   } catch (e) {
     console.error(e);

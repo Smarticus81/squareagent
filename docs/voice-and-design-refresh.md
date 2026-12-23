@@ -57,14 +57,13 @@ Deployment overrides take precedence: update or unset stale model pins when roll
 
 ## Interface and workflows
 
-The shared “Still” design uses a light canvas, sage ink, diffuse mineral color and a translucent presence. It covers public pages, sign-in, onboarding, assistant setup, connections, billing, accounts and the `/agent/` PWA. Keyboard focus, reduced motion and phone safe areas are supported.
+Horizon uses a full-screen sky and water scene, a glass voice control and locally bundled fonts. The same Canvas renderer powers the landing page, assistant preview and live surface. Bass, midrange and treble shape different strands of the wave. It reads the existing microphone while listening and assistant audio while speaking. Reduced motion produces a still frame. Offscreen and hidden canvases stop drawing.
 
-- Landing: one introduction, a real demo, and a clear setup action.
-- Workspace: venue → assistant → conversation progression.
-- Setup: recommended voices first; full library and advanced settings disclosed progressively. Service readiness must load before saving.
-- Connections and account: comfortably sized sections instead of narrow tile walls.
-- Pricing: compare plans first; checkout opens after selection. Usage copy reflects active-session metering and the 1.5× hard cap.
-- Daily use: visible ticket, talk/end and settings controls; clear microphone state and confirmation prompts. Drawers contain keyboard focus and restore it on close.
+- Choose Dawn, Lagoon or Sunset on the landing page. Ambient audio is opt-in and stops when a voice demo begins. The examples below the scene require no microphone.
+- Switch assistants in the workspace or start a guided setup. The assistant opens on the same device in the current tab.
+- Custom setup separates identity, voice and review. The voice engine must be ready before saving. A profile update can explicitly clear the assigned location to restore workspace defaults.
+- Connections and Account reveal settings in place. The pricing estimator uses the current plan data and enforces the 1.5× cap in its comparison.
+- The live surface keeps ticket, talk/end and settings controls near the bottom. Drawers contain keyboard focus and restore it on close.
 
 ## Verification
 
@@ -83,4 +82,4 @@ In credentialed staging, run the existing `check:live-voice-providers` and `chec
 
 The development workspace has no real provider, database or Square credentials. Unit tests, offline relay checks and browser fixtures cannot establish production voice quality, regional latency or payment interoperability.
 
-Recorded workspace checks: 109 unit/protocol tests; offline adapter and Gemini relay smoke checks; complete Railway build; production CJS startup and both frontend subpaths. Build tooling used pinned pnpm 9.15.9 on the selected environment’s Node 24.22.3; the repository continues to declare Node 22. Browser checks use isolated authenticated fixtures, not real accounts.
+Recorded workspace checks: 116 unit/protocol tests; offline adapter and Gemini relay smoke checks; complete Railway build; production CJS startup and both frontend subpaths. Build tooling used pinned pnpm 9.15.9 on the selected environment’s Node 24.22.3; the repository continues to declare Node 22. Browser checks use isolated authenticated fixtures, not real accounts.

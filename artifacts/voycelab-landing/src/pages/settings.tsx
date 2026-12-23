@@ -427,24 +427,12 @@ export default function Settings() {
   const launchReadyCount = launchReadiness.filter((item) => item.isCompleted).length;
 
   return (
-    <div className="vl-page-shell relative flex-1 overflow-hidden px-4 pb-24 pt-16 sm:px-6 lg:px-10">
+    <div className="vl-page-shell library flex-1 px-5 pb-24 pt-14 sm:px-8">
       <div className="mx-auto w-full max-w-[1080px]">
-        {/* Back link */}
-        <Link
-          href="/assistants"
-          className="inline-flex items-center gap-1.5 text-[13px] mb-5 font-semibold transition-colors hover:text-[#FF6B47]"
-          style={{ color: "var(--color-vl-ink-muted)" }}
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Assistants
-        </Link>
-
-        <p className="vl-eyebrow uppercase tracking-widest text-[11px] font-bold">Account Settings</p>
-        <h1 className="vl-display mt-3 text-[44px] md:text-[58px] leading-none" style={{ color: "var(--color-vl-ink)" }}>
-          Your account
-        </h1>
-        <p className="mt-3 max-w-140 text-[15px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-          Your profile, workspace and plan. Everything in its place.
-        </p>
+        <div className="library-heading">
+          <p className="vl-eyebrow">{auth.user.email}</p>
+          <h1 className="vl-display">Your <em>account.</em></h1>
+        </div>
 
         {auth.user.isAdmin && (
           <div className="mt-8 flex justify-start">
@@ -486,7 +474,7 @@ export default function Settings() {
         {settingsTab === "admin" && auth.user.isAdmin ? (
           <AdminConsole token={localStorage.getItem("voycelab_token")} />
         ) : (
-          <div className="mt-10 grid items-start gap-6 md:grid-cols-2">
+          <div className="library-list">
               <Section icon={<CreditCard className="h-5 w-5" />} title="Your plan" description="Manage plans, renewals and subscriptions.">
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
                   <div>
@@ -588,7 +576,7 @@ export default function Settings() {
               )}
               <UsageCard token={localStorage.getItem("voycelab_token")} plan={plan} isAdmin={auth.user.isAdmin} />
 
-              <Section icon={<UserRound className="h-5 w-5" />} title="Profile Details" description="Your basic identity information.">
+              <Section icon={<UserRound className="h-5 w-5" />} title="Profile Details" description="Name and contact details.">
                 <form onSubmit={handleProfileUpdate} className="grid gap-4">
                   <Field label="Full Name">
                     <input value={name} onChange={(e) => setName(e.target.value)} className="vl-compact-input shadow-sm" placeholder="Your name" />
@@ -633,7 +621,7 @@ export default function Settings() {
               </Section>
 
             {clerkBillingEnabled && (
-              <Section icon={<Building2 className="h-5 w-5" />} title="Your workspace" description="Manage sharing and collaborative workspaces.">
+              <Section icon={<Building2 className="h-5 w-5" />} title="Your workspace" description="Team access and sharing.">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                   <SignedIn>
                     <div className="flex flex-wrap items-center gap-4">
@@ -2206,7 +2194,7 @@ function UsageCard({ token, plan, isAdmin = false }: { token: string | null; pla
   const activeStatus = statusConfig[risk] || statusConfig.ok;
 
   return (
-    <Section icon={<BarChart3 className="h-5 w-5" />} title="Resource Usage" description="Voice minutes consumption and triggered operations.">
+    <Section icon={<BarChart3 className="h-5 w-5" />} title="Voice usage" description="Minutes and recent commands.">
       {loading ? (
         <div className="flex items-center gap-2.5 py-4">
           <Loader2 className="w-4 h-4 animate-spin text-[#FF6B47]" />

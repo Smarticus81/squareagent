@@ -86,7 +86,11 @@ export const CreateAgentProfileRequest = z.object({
   personality: z.string().default(""),
 });
 
-export const UpdateAgentProfileRequest = CreateAgentProfileRequest.partial();
+// Omitted fields keep their current value. Explicit null clears the assignment.
+export const UpdateAgentProfileRequest = CreateAgentProfileRequest.partial().extend({
+  venueId: CreateAgentProfileRequest.shape.venueId.nullable(),
+  connectedServiceId: CreateAgentProfileRequest.shape.connectedServiceId.nullable(),
+});
 
 // ── Realtime sessions ─────────────────────────────────────────────────────────
 

@@ -1,15 +1,8 @@
-/**
- * Presence meter — turns the assistant's remote audio into a single 0..1
- * level the always-on surface can breathe with.
- *
- * The rule of the design: the presence only moves with real sound. There is
- * no procedural "fake speech"; when the stream is silent the level decays to
- * zero and the surface rests. Callers poll `level()` from their own frame
- * loop so the meter stays framework-free.
- */
+/** Smoothed overall energy and optional bass, midrange and treble envelopes
+ * from an existing stream. No microphone acquisition or playback routing. */
 export interface PresenceMeter {
   /** Current smoothed level in 0..1. Safe to call every animation frame. */
-  level(): number;
+  level(bands?: Float32Array): number;
   /** Release the analyser and audio context. */
   dispose(): void;
 }
@@ -54,10 +47,24 @@ export function createPresenceMeter(stream: MediaStream): PresenceMeter | null {
     buffer = null;
   }
 
-  function level(): number {
+  function level(bands?: Float32Array): number {
     if (!analyser || !buffer) return 0;
     if (ctx?.state === "suspended") void ctx.resume().catch(() => {});
     analyser.getByteFrequencyData(buffer);
+    // Three independent envelopes let pitch and consonants move different
+    // parts of the wave. Use frequencies, not hard-coded bin offsets.
+    if (bands && bands.length >= 3 && ctx) {
+      const binHz = ctx.sampleRate / analyser.fftSize;
+      let first = 1;
+      for (let band = 0; band < 3; band++) {
+        const end = Math.min(buffer.length, Math.ceil((band === 0 ? 400 : band === 1 ? 1800 : 7000) / binHz));
+        let max = 0;
+        for (let i = first; i < end; i++) max = Math.max(max, buffer[i]);
+        const value = Math.max(0, (max - NOISE_FLOOR) / (255 - NOISE_FLOOR));
+        bands[band] += (value - bands[band]) * (value > bands[band] ? ATTACK : RELEASE);
+        first = end;
+      }
+    }
     // Speech energy lives in the lower ~60% of the spectrum at this fft size.
     const end = Math.max(2, Math.floor(buffer.length * 0.6));
     let peak = 0;

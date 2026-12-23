@@ -1,3 +1,4 @@
+import { Studio } from "./studio";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { Wordmark } from "@/components/logo";
@@ -8,8 +9,10 @@ import { Wordmark } from "@/components/logo";
  */
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="vl-auth-shell relative flex min-h-screen flex-col items-center px-5 py-6 sm:px-8">
-      <div className="flex w-full max-w-5xl items-center justify-between">
+    <div className="vl-auth-shell studio-shell auth-split">
+      <Studio />
+      <div className="auth-form">
+      <div className="auth-nav">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] font-medium transition-opacity hover:opacity-80" style={{ color: "var(--color-vl-ink-muted)" }}>
           <ArrowLeft className="h-3.5 w-3.5" /> Back
         </Link>
@@ -17,6 +20,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
       </div>
       <div className="flex w-full flex-1 items-center justify-center py-12">
         <div className="w-full max-w-[400px]">{children}</div>
+      </div>
       </div>
     </div>
   );

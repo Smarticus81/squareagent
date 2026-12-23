@@ -1,6 +1,6 @@
 import { LiveProtocol, LiveCaptions } from "@workspace/voicelab-client/live-protocol";
 import { createLiveOffer, observeLivePlayback, closeLiveChannel } from "@workspace/voicelab-client/live-browser";
-import { useCallback, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 
 /**
  * VoyceLab landing live demo: browser WebRTC to GPT-Live with a server-created
@@ -118,6 +118,8 @@ export function useVoycelabDemoRealtime() {
   const [conversation, setConversation] = useState<DemoMessage[]>([]);
   const [partialTranscript, setPartialTranscript] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [microphone, setMicrophone] = useState<MediaStream | null>(null);
+  const attempt = useRef(0);
   const [assistantStream, setAssistantStream] = useState<MediaStream | null>(null);
   const [order, setOrder] = useState<DemoOrderItem[]>([]);
   const [catalog, setCatalog] = useState<DemoCatalogItem[]>([]);
@@ -185,8 +187,10 @@ export function useVoycelabDemoRealtime() {
   }, [cancelMicReopen, setMicEnabled]);
 
   const disconnect = useCallback(async () => {
-    setMicEnabled(false);
-    await closeLiveChannel(dcRef.current);
+    ++attempt.current;
+    micTrackRef.current?.stop();
+    setMicrophone(null);
+    await closeLiveChannel(dcRef.current).catch(() => {});
     stopLivePlaybackRef.current?.();
     stopLivePlaybackRef.current = null;
     liveProtocolRef.current = null;
@@ -226,6 +230,8 @@ export function useVoycelabDemoRealtime() {
     setPartialTranscript("");
     setError(null);
   }, [cancelMicReopen]);
+
+  useEffect(() => () => { void disconnect(); }, [disconnect]);
 
   /**
    * Execute a mock-bar tool call server-side, update the live ticket, and hand
@@ -372,9 +378,10 @@ export function useVoycelabDemoRealtime() {
         case "error": {
           const err = (event.error as Record<string, unknown>)?.message ?? event.message ?? "Realtime error";
           console.error("[DemoRealtime]", err);
-          reopenMicNow();
-          setError(String(err));
-          setAs("error");
+          void disconnect().then(() => {
+            setError(String(err));
+            setAs("error");
+          });
           break;
         }
 
@@ -382,11 +389,13 @@ export function useVoycelabDemoRealtime() {
           break;
       }
     },
-    [addMessage, executeToolCall, gateMicForPlayback, reopenMic, reopenMicNow, setMicEnabled],
+    [addMessage, executeToolCall, gateMicForPlayback, reopenMic, reopenMicNow, setMicEnabled, disconnect],
   );
 
   const connect = useCallback(async (existingStream?: MediaStream) => {
-    if (isRunning.current) return;
+    if (isRunning.current || pcRef.current) return;
+    const id = ++attempt.current;
+    setOrder([]);
     setError(null);
     setPartialTranscript("");
     setAgentState("connecting");
@@ -415,7 +424,7 @@ export function useVoycelabDemoRealtime() {
       audioElRef.current = audioEl;
 
       pc.ontrack = (e) => {
-        if (e.track.kind !== "audio") return;
+        if (id !== attempt.current || e.track.kind !== "audio") return;
         if (!remoteAudioTracks.includes(e.track)) remoteAudioTracks.push(e.track);
         const ms = new MediaStream([...remoteAudioTracks]);
         setAssistantStream(ms);
@@ -429,6 +438,7 @@ export function useVoycelabDemoRealtime() {
         if (!unmuteHooked.has(e.track)) {
           unmuteHooked.add(e.track);
           e.track.addEventListener("unmute", () => {
+            if (attempt.current !== id) return;
             const unmutedStream = new MediaStream([...remoteAudioTracks]);
             setAssistantStream(unmutedStream);
             void routeRemotePlayback(audioEl, unmutedStream, fallbackAudioCtxRef);
@@ -445,6 +455,11 @@ export function useVoycelabDemoRealtime() {
             autoGainControl: true,
           },
         }));
+      if (attempt.current !== id) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      setMicrophone(stream);
       micTrackRef.current = stream.getAudioTracks()[0] ?? null;
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
@@ -464,13 +479,11 @@ export function useVoycelabDemoRealtime() {
       };
 
       dc.onclose = () => {
-        if (isRunning.current) {
-          isRunning.current = false;
-          setAgentState((prev) => (prev === "error" ? "error" : "idle"));
-        }
+        if (attempt.current === id) void disconnect();
       };
 
       const offerSdp = await createLiveOffer(pc);
+      if (id !== attempt.current) return;
       const tokenRes = await fetch("/api/realtime/demo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -489,6 +502,7 @@ export function useVoycelabDemoRealtime() {
         voicelab?: { bargeIn?: boolean };
         catalog?: DemoCatalogItem[];
       };
+      if (id !== attempt.current) return;
       sessionIdRef.current = sessionData.id || genId();
       if (Array.isArray(sessionData.catalog)) setCatalog(sessionData.catalog);
       setOrder([]);
@@ -497,6 +511,9 @@ export function useVoycelabDemoRealtime() {
 
       await pc.setRemoteDescription({ type: "answer", sdp: sessionData.transport.sdp });
     } catch (e: unknown) {
+      if (id !== attempt.current) return;
+      ++attempt.current;
+      setMicrophone(null);
       const msg = e instanceof Error ? e.message : "Could not start voice demo";
       console.error("[DemoRealtime]", msg);
       setError(msg);
@@ -526,7 +543,7 @@ export function useVoycelabDemoRealtime() {
       }
       fallbackAudioCtxRef.current = null;
     }
-  }, [handleDcEvent, cancelMicReopen]);
+  }, [handleDcEvent, cancelMicReopen, disconnect]);
 
   const interrupt = useCallback(() => {
     const dc = dcRef.current;
@@ -557,6 +574,7 @@ export function useVoycelabDemoRealtime() {
     partialTranscript,
     error,
     assistantStream,
+    microphone,
     order,
     orderTotal,
     catalog,

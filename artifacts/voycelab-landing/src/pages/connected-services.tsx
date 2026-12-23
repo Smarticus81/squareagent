@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, type FormEvent } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { rememberIntendedPath } from "@/lib/post-login-redirect";
 import {
@@ -11,7 +11,6 @@ import {
 } from "@/hooks/use-venues";
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Database,
@@ -116,7 +115,7 @@ function IntegrationSection({ icon, title, subtitle, children }: { icon: React.R
       <span className="min-w-0 flex-1"><span className="block text-[17px] font-medium">{title}</span><span className="mt-1 block text-[12px] leading-5 text-vl-ink-muted">{subtitle}</span></span>
       <span className="text-vl-ink-muted" aria-hidden="true">+</span>
     </summary>
-    <div className="mt-5 border-t pt-5" style={{ borderColor: "var(--vl-line)" }}>{children}</div>
+    <div className="pb-3" style={{ borderColor: "var(--vl-line)" }}>{children}</div>
   </details>;
 }
 
@@ -260,53 +259,17 @@ export default function ConnectedServices() {
   const squareReady = !squareProvider || (squareProvider.isImplemented && squareProvider.status === "available");
 
   return (
-    <div className="vl-page-shell flex-1 pb-16 pt-20 sm:pt-24">
-      <div className="mx-auto w-full max-w-[1320px] px-4 sm:px-6 lg:px-10">
-        <Link
-          href="/assistants"
-          className="inline-flex items-center gap-1.5 text-[12px] mb-5 transition-colors"
-          style={{ color: "var(--color-vl-ink-muted)" }}
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Assistants
-        </Link>
-
-        <div className="vl-panel mb-8 overflow-hidden p-6 md:p-8">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end">
-            <div>
-              <p className="vl-eyebrow">Integrations</p>
-              <h1
-                className="vl-display mt-3 text-[38px] md:text-[54px]"
-                style={{ color: "var(--color-vl-ink)" }}
-              >
-                Connected systems
-              </h1>
-              <p className="mt-4 max-w-2xl text-[15px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-                Give your assistant what it needs. Connect your venue, share useful knowledge, or bring in email and records.
-              </p>
-            </div>
-            <div className="rounded-3xl border bg-white/70 p-4 shadow-sm" style={{ borderColor: "var(--vl-line)" }}>
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-                Current status
-              </p>
-              <div className="mt-3 flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                  <Store className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[14px] font-bold" style={{ color: "var(--color-vl-ink)" }}>
-                    Square support
-                  </p>
-                  <p className="mt-0.5 text-[12px]" style={{ color: "var(--color-vl-ink-muted)" }}>
-                    {!providersChecked ? "Checking availability" : squareProvider ? providerStatusText(squareProvider) : "Could not check availability"}
-                  </p>
-                  {providersChecked && !squareProvider && <button type="button" className="mt-2 min-h-8 text-[12px] underline" onClick={() => setProviderCheckAttempt(n => n + 1)}>Try again</button>}
-                </div>
-              </div>
-            </div>
+    <div className="vl-page-shell library flex-1 px-5 pb-24 pt-14 sm:px-8">
+      <div className="mx-auto w-full max-w-[1080px]">
+        <div className="library-heading">
+          <p className="vl-eyebrow">Connections</p>
+          <h1 className="vl-display">Connected <em>systems.</em></h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Store size={16}/> Square support
+            <span className="vl-chip">{!providersChecked ? "Checking availability" : squareProvider ? providerStatusText(squareProvider) : "Could not check availability"}</span>
+            {providersChecked && !squareProvider && <button type="button" className="min-h-11 underline" onClick={() => setProviderCheckAttempt(n => n + 1)}>Try again</button>}
           </div>
-
         </div>
-
         {errorMsg && (
           <div
             className="mb-6 rounded-2xl border px-4 py-3 text-[13px]"
@@ -339,7 +302,7 @@ export default function ConnectedServices() {
           </div>
         )}
 
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="library-list">
           {/* ── 1. Square POS ──────────────────────────────────────── */}
           <IntegrationSection
             icon={<Store className="h-4.5 w-4.5" />}
@@ -353,7 +316,7 @@ export default function ConnectedServices() {
               <button
                 onClick={handleConnectSquare}
                 disabled={connecting || !squareReady}
-                className="vl-btn-outline hidden items-center gap-2 px-4 py-2 text-[13px] sm:inline-flex"
+                className="vl-btn-outline items-center gap-2 px-4 py-2 text-[13px]"
                 title={squareReady ? "Add Square location" : squareProvider?.notes ?? "Square is not available on this server"}
               >
                 {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
@@ -389,7 +352,7 @@ export default function ConnectedServices() {
               </div>
             ) : (
               (venues ?? []).map((v) => (
-                <div key={v.id} className="flex items-center gap-4 border-b border-[var(--vl-line)] p-5 last:border-b-0 md:p-6">
+                <div key={v.id} className="flex flex-wrap items-center gap-4 border-b border-[var(--vl-line)] p-4 last:border-b-0 md:p-6">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[14px] font-semibold truncate" style={{ color: "var(--color-vl-ink)" }}>
@@ -455,19 +418,6 @@ export default function ConnectedServices() {
               ))
             )}
           </div>
-          {hasVenues && (
-            <div className="mt-3 sm:hidden">
-              <button
-                onClick={handleConnectSquare}
-                disabled={connecting || !squareReady}
-                className="vl-btn-outline inline-flex items-center gap-2 px-4 py-2 text-[13px]"
-                title={squareReady ? "Add another Square location" : squareProvider?.notes ?? "Square is not available on this server"}
-              >
-                {connecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                Add another location
-              </button>
-            </div>
-          )}
           </IntegrationSection>
 
           {/* ── 2. Knowledge Base ───────────────────────────────────── */}

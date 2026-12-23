@@ -1,3 +1,5 @@
+import { Studio } from "@/components/studio";
+import { useQueryClient } from "@tanstack/react-query";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -9,6 +11,7 @@ import { getPlanAllowedPipelines } from "@workspace/voicelab-core/pricing";
 import { defaultWakePhraseFor } from "@workspace/voicelab-core/agent-profile";
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   ChevronDown,
   Lock,
@@ -154,6 +157,15 @@ interface AgentProfile {
 
 export default function CreateAssistant() {
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
+  const [stage, setStage] = useState(0);
+  const [venueChosen, setVenueChosen] = useState(false);
+  function changeStage(next: number) {
+    setError(null);
+    setStage(next);
+    window.scrollTo({top:0, behavior:"instant"});
+    requestAnimationFrame(() => document.getElementById("stage-title")?.focus({preventScroll:true}));
+  }
   const params = useParams<{ id?: string }>();
   const searchString = useSearch();
   const searchParams = new URLSearchParams(searchString);
@@ -222,6 +234,7 @@ export default function CreateAssistant() {
         setOrderHandlingMode(profile.orderHandlingMode === "hold_for_review" ? "hold_for_review" : "auto_complete");
         setPersonality(profile.personality || "");
         if (
+          profile.voicePipelineProvider === "openai_realtime_native" ||
           profile.voicePipelineProvider === "openai_realtime_webrtc" ||
           profile.voicePipelineProvider === "openai_realtime_server_ws" ||
           profile.voicePipelineProvider === "google_gemini_3_1_flash_live" ||
@@ -299,12 +312,13 @@ export default function CreateAssistant() {
 
   useEffect(() => {
     if (editId) return;
-    if (!venueId && venues && venues.length > 0 && kind !== "general") {
+    if (!venueChosen && !venueId && venues && venues.length > 0 && kind !== "general") {
       setVenueId(venues[0].id);
     }
-  }, [venues, venueId, kind, editId]);
+  }, [venues, venueId, kind, editId, venueChosen]);
 
   useEffect(() => {
+    if (!voiceEnginesLoaded || loadingProfile) return;
     // Use the same source the picker renders from (voiceOptionsForEngine),
     // which resolves openai / gemini / xai voices — and prefers the server's
     // sampleVoices. The old code only special-cased Gemini vs the default set,
@@ -315,7 +329,7 @@ export default function CreateAssistant() {
     if (availableVoices.length > 0 && !availableVoices.some((v) => v.id === voice)) {
       setVoice(engine?.defaultVoice ?? availableVoices[0].id);
     }
-  }, [voiceEngines, voicePipelineProvider, voice]);
+  }, [voiceEngines, voicePipelineProvider, voice, voiceEnginesLoaded, loadingProfile]);
 
   useEffect(() => {
     if (noiseMode === "push_to_talk" && wakeMode !== "tap") {
@@ -340,17 +354,19 @@ export default function CreateAssistant() {
   const canUseSelectedEngine = allowedVoiceEngines.has(voicePipelineProvider) && selectedEngineReady;
 
   useEffect(() => {
-    if (allowedVoiceEngines.has(voicePipelineProvider)) return;
+    if (editId || !voiceEnginesLoaded || allowedVoiceEngines.has(voicePipelineProvider)) return;
     const fallback = voiceEngines.find((engine) => allowedVoiceEngines.has(engine.id))?.id ?? "openai_realtime_webrtc";
     setVoicePipelineProvider(fallback);
-  }, [allowedVoiceEngines, voiceEngines, voicePipelineProvider]);
+  }, [allowedVoiceEngines, voiceEngines, voicePipelineProvider, editId, voiceEnginesLoaded]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return setError("Give your assistant a name.");
+    if (stage === 0) return changeStage(1);
     if (!canUseSelectedEngine) {
       return setError("Choose a voice engine included with your plan and ready on this deployment.");
     }
+    if (stage === 1) return changeStage(2);
     if (!auth?.organizationId) {
       return setError(
         "Your account isn't fully set up yet. Reload and try again.",
@@ -389,10 +405,13 @@ export default function CreateAssistant() {
         // (PATCH), omitting them preserves whatever was already set instead of
         // silently wiping it back to empty.
       };
-      if (venueId) {
+      if (venueId && (!editId || venueChosen)) {
         body.venueId = venueId;
         const selectedVenue = venues?.find((v) => v.id === venueId);
-        body.connectedServiceId = selectedVenue?.serviceConnectionId ?? null;
+        if (selectedVenue?.serviceConnectionId || editId) body.connectedServiceId = selectedVenue?.serviceConnectionId ?? null;
+      } else if (editId && venueChosen) {
+        body.venueId = null;
+        body.connectedServiceId = null;
       }
 
       const url = editId
@@ -417,6 +436,7 @@ export default function CreateAssistant() {
             `Could not save your assistant. (HTTP ${res.status})`,
         );
       }
+      void queryClient.invalidateQueries({ queryKey: ["/api/v1/agent-profiles"] });
       sessionStorage.removeItem("voycelab.pending_assistant_name");
       navigate("/assistants");
     } catch (err) {
@@ -438,55 +458,34 @@ export default function CreateAssistant() {
   }
 
   const isGeneral = kind === "general" && !editId;
-  const pageTitle = editId ? "Edit assistant" : "New assistant";
-  const pageSubtitle = editId
-    ? "Update your assistant's name, voice, and behavior."
-    : isGeneral
-    ? "A general assistant for questions, notes, and connected data. You can connect Square later."
-    : "Name it, connect it, pick a voice. We’ll take care of the defaults.";
   const submitLabel = editId ? "Save changes" : "Create assistant";
   const activeVoiceOptions = voiceOptionsForEngine(selectedVoiceEngine);
   const selectedVenueName =
     venues?.find((venue) => venue.id === venueId)?.name ??
     venues?.find((venue) => venue.id === venueId)?.squareLocationName ??
-    (venueId ? `Venue ${venueId}` : "General assistant");
+    (venueId ? `Venue ${venueId}` : "Workspace default");
 
+  const labels = ["Identity", "Voice", "Review"];
+  const titles = [<>Give it a <em>name.</em></>, <>Find a <em>voice.</em></>, <>Make it <em>yours.</em></>];
+  const voiceName = activeVoiceOptions.find(option => option.id === voice)?.label ?? voice;
   return (
-    <div className="vl-page-shell relative flex-1 overflow-hidden px-4 pb-20 pt-16 sm:px-6 lg:px-10">
-      <div className="mx-auto w-full max-w-[1180px]">
-        <div className="flex items-center gap-x-5 mb-6 text-[12px]">
-          <Link
-            href="/assistants"
-            className="inline-flex items-center gap-1.5 transition-colors"
-            style={{ color: "var(--color-vl-ink-muted)" }}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Assistants
-          </Link>
-        </div>
-
-        <div className="vl-panel overflow-hidden p-6 md:p-8">
-          <p className="vl-eyebrow">{editId ? "Edit" : "Create"}</p>
-          <h1
-            className="vl-display mt-3 text-[38px] md:text-[54px]"
-            style={{ color: "var(--color-vl-ink)" }}
-          >
-            {pageTitle}
-          </h1>
-          <p
-            className="mt-4 max-w-2xl text-[15px] leading-relaxed"
-            style={{ color: "var(--color-vl-ink-muted)" }}
-          >
-            {pageSubtitle}
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="vl-panel space-y-6 p-5 md:p-6">
+    <div className="studio-shell editor">
+      <Studio name={name.trim() || "Your assistant"} detail={stage === 0 ? selectedVenueName : stage === 1 ? voiceName : wakeMode === "tap" ? "Tap to start" : wakePhrase} phase={stage} busy={saving}/>
+      <div className="studio-body">
+        <nav className="studio-index" aria-label="Assistant setup">
+          {labels.map((label, i) => <button type="button" key={label} aria-current={i === stage ? "step" : undefined}
+            disabled={saving || (i > 0 && !name.trim()) || (i === 2 && (!canUseSelectedEngine || (!editId && stage === 0)))}
+            onClick={() => changeStage(i)}><small>0{i+1}</small>{label}</button>)}
+        </nav>
+        <form onSubmit={handleSubmit}>
+          <section key={stage} className="studio-step">
+            <p className="vl-eyebrow">{editId ? "Edit assistant" : "New assistant"}</p>
+            <h1 tabIndex={-1} className="vl-display" id="stage-title">{titles[stage]}</h1>
+            {stage === 0 && <div className="space-y-6">
           {/* ── Name ─────────────────────────────────────────── */}
           <label className="block">
             <span className="vl-eyebrow block mb-1.5">Name</span>
             <input
-              autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={isGeneral ? "My Business Assistant" : "Nova at the Den"}
@@ -504,12 +503,11 @@ export default function CreateAssistant() {
                 <div className="relative">
                   <select
                     value={venueId ?? ""}
-                    onChange={(e) =>
-                      setVenueId(e.target.value ? Number(e.target.value) : null)
-                    }
+                    aria-label="Connection"
+                    onChange={(e) => {setVenueChosen(true); setVenueId(e.target.value ? Number(e.target.value) : null);}}
                     className="vl-input appearance-none pr-10"
                   >
-                    <option value="">No venue -- general assistant</option>
+                    <option value="">Use workspace default</option>
                     {venues.map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.name ?? v.squareLocationName ?? `Venue ${v.id}`}
@@ -558,7 +556,7 @@ export default function CreateAssistant() {
                 borderColor: "rgba(207,225,255,0.12)",
               }}
             >
-              Your assistant starts without POS access. Connect Square anytime from{" "}
+              Your assistant uses your workspace’s default venue when available. Manage Square in{" "}
               <Link
                 href="/services"
                 className="underline"
@@ -566,14 +564,16 @@ export default function CreateAssistant() {
               >
                 Integrations
               </Link>{" "}
-              to unlock ordering, inventory, and reporting.
+              to change your connections.
             </div>
           )}
 
+          </div>}
+          {stage === 1 && <>
           {/* ── Voice ────────────────────────────────────────── */}
           <fieldset>
             <legend className="vl-eyebrow block mb-3">Conversation style</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="engine-choices">
               {voiceEngines.filter(engine => engine.id !== "openai_realtime_server_ws" && engine.id !== "xai_grok_realtime_ws").map((engine) => (
                 <VoiceEngineCard
                   key={engine.id}
@@ -621,6 +621,15 @@ export default function CreateAssistant() {
             </details>}
           </fieldset>
 
+          </>}
+          {stage === 2 && <>
+            <div className="mb-4">
+              <SummaryRow label="Assistant" value={name.trim()} />
+              <SummaryRow label="Connection" value={selectedVenueName} />
+              <SummaryRow label="Voice" value={voiceName + " · " + selectedVoiceEngine?.label} />
+              <SummaryRow label="Start" value={wakeMode === "tap" ? "Tap only" : wakePhrase || defaultWakePhraseFor(name.trim())} />
+              {venueId != null && <SummaryRow label="Orders" value={orderHandlingMode === "hold_for_review" ? "Hold for review" : "Auto-complete"}/>}
+            </div>
           {/* ── Advanced settings ─────────────────────────────── */}
           <AdvancedSettingsCard>
             <div className="space-y-5">
@@ -676,7 +685,7 @@ export default function CreateAssistant() {
                         className="vl-card p-3 text-left transition-colors"
                         style={{
                           borderColor: wakeMode === option.id
-                            ? "#789574"
+                            ? "#717BCA"
                             : "var(--vl-line)",
                           background: wakeMode === option.id ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
                           opacity: disabled ? 0.48 : 1,
@@ -710,7 +719,7 @@ export default function CreateAssistant() {
                         className="vl-card p-3 text-left transition-colors"
                         style={{
                           borderColor: orderHandlingMode === option.id
-                            ? "#789574"
+                            ? "#717BCA"
                             : "var(--vl-line)",
                           background: orderHandlingMode === option.id ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
                           cursor: "pointer",
@@ -791,59 +800,16 @@ export default function CreateAssistant() {
               </label>
             </div>
           </AdvancedSettingsCard>
-
-          </div>
-
-          <aside className="vl-panel p-5 md:p-6 lg:sticky lg:top-24">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: "var(--color-vl-ink-faint)" }}>
-              Ready when you are
-            </p>
-            <div className="mt-4 grid gap-3">
-              <SummaryRow label="Assistant" value={name.trim() || "Unnamed assistant"} />
-              <SummaryRow label="Connection" value={selectedVenueName} />
-              <SummaryRow label="Conversation" value={selectedVoiceEngine?.label ?? voicePipelineProvider.replace(/_/g, " ")} />
-              <SummaryRow label="Voice" value={activeVoiceOptions.find((option) => option.id === voice)?.label ?? voice} />
-
-              {venueId != null && (
-                <SummaryRow
-                  label="Order handling"
-                  value={orderHandlingMode === "hold_for_review" ? "Hold for review" : "Auto-complete"}
-                />
-              )}
-            </div>
-
-            {error && (
-              <p
-                className="mt-4 rounded-2xl border px-4 py-3 text-[13px]"
-                style={{
-                  color: "var(--color-vl-danger)",
-                  background: "rgba(215,64,46,0.08)",
-                  borderColor: "rgba(215,64,46,0.18)",
-                }}
-              >
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={saving || !name.trim() || !canUseSelectedEngine || editLoadFailed}
-              className="vl-btn-primary mt-5 inline-flex w-full items-center justify-center gap-2 text-[14px] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Saving...
-                </>
-              ) : (
-                <>
-                  <Check className="w-4 h-4" /> {submitLabel}
-                </>
-              )}
+          </>}
+          </section>
+          {error && <p className="mt-4 text-sm text-vl-danger" role="alert">{error}</p>}
+          <div className="studio-controls">
+            {stage > 0 ? <button type="button" className="vl-btn-ghost" disabled={saving} onClick={() => changeStage(stage-1)}><ArrowLeft size={16}/> Back</button>
+              : <Link href="/assistants" className="vl-btn-ghost">Cancel</Link>}
+            <button type="submit" disabled={saving || !name.trim() || (stage > 0 && !canUseSelectedEngine) || editLoadFailed} className="vl-btn-primary">
+              {saving ? <><Loader2 className="w-4 h-4 animate-spin"/> Saving…</> : stage === 2 ? <><Check size={16}/> {submitLabel}</> : <>Continue <ArrowRight size={16}/></>}
             </button>
-            <p className="mt-3 text-[11.5px] leading-relaxed" style={{ color: "var(--color-vl-ink-muted)" }}>
-              Changes write to the live assistant profile and apply the next time the assistant starts.
-            </p>
-          </aside>
+          </div>
         </form>
       </div>
     </div>
@@ -907,11 +873,11 @@ function VoiceEngineCard({
       className="vl-card p-4 text-left transition-colors"
       style={{
         borderColor: selected
-          ? "#789574"
+          ? "#717BCA"
             : disabled
             ? "var(--vl-line)"
             : "var(--vl-line)",
-        background: selected ? "#EAF0E4" : "var(--vl-surface-solid)",
+        background: selected ? "#E9ECFF" : "var(--vl-surface-solid)",
         opacity: disabled ? 0.6 : 1,
         cursor: disabled ? "not-allowed" : "pointer",
       }}
@@ -961,7 +927,7 @@ function ToggleCard({
       onClick={() => onChange(!checked)}
       className="vl-card flex min-h-[88px] items-start gap-3 p-3 text-left transition-colors"
       style={{
-        borderColor: checked ? "#789574" : "var(--vl-line)",
+        borderColor: checked ? "#717BCA" : "var(--vl-line)",
         background: checked ? "rgba(207,225,255,0.06)" : "var(--vl-surface-solid)",
       }}
       aria-pressed={checked}
@@ -1012,9 +978,9 @@ function VoiceOption({
       className="vl-card relative flex flex-col items-center gap-2 p-4 transition-colors"
       style={{
         borderColor: selected
-          ? "#789574"
+          ? "#717BCA"
           : "var(--vl-line)",
-        background: selected ? "#EAF0E4" : undefined,
+        background: selected ? "#E9ECFF" : undefined,
       }}
     >
       {selected && (
@@ -1036,10 +1002,10 @@ function VoiceOption({
         type="button"
         onClick={toggleSample}
         disabled={playState === "loading"}
-        className="mt-1 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] transition-colors"
+        className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] transition-colors"
         style={{
           borderColor: isPlaying
-            ? "#789574"
+            ? "#717BCA"
             : "var(--vl-line)",
           background: isPlaying
             ? "var(--color-vl-coral-tint)"

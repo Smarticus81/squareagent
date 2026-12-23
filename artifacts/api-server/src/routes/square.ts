@@ -125,6 +125,7 @@ async function deleteOAuthState(state: string): Promise<void> {
 setInterval(() => {
   const cutoff = Date.now() - 10 * 60 * 1000;
   for (const [k, v] of pendingStates) if (v.timestamp < cutoff) pendingStates.delete(k);
+  if (!db) return; // Local UI previews can run without a database.
   void purgeExpiredSquareOAuthTokens();
   void db.delete(squareOAuthStatesTable).where(lt(squareOAuthStatesTable.expiresAt, new Date())).catch(() => {});
 }, 5 * 60 * 1000);

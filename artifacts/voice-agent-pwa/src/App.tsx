@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useVoiceAgent, type AgentState, type OrderCommand } from "@/contexts/VoiceAgentContext";
 import { useOrder } from "@/contexts/OrderContext";
 import { useSquare } from "@/contexts/SquareContext";
-import { Presence, type PresenceState } from "@/components/Presence";
+import { Horizon, Presence, type PresenceState } from "@/components/Presence";
 import { Sheet, type SheetScreen } from "@/components/Sheet";
 import { useWakeWord, isWakeWordSupported } from "@/hooks/useWakeWord";
 import { useWakeLock } from "@/hooks/useWakeLock";
@@ -44,7 +44,7 @@ function presenceState(mode: Mode, agentState: AgentState, wakeListening: boolea
 
 export default function App() {
   const {
-    agentState, conversation, partialTranscript, error, remoteStream,
+    agentState, conversation, partialTranscript, error, remoteStream, microphone,
     pendingConfirmation, connect, prewarm, activate, releaseStandby, disconnect, setToolHandler, interrupt,
     setCatalog, setCurrentOrder, setAuthParams, setOrderHandlingMode,
     confirmPending, denyPending, sessionUsage,
@@ -178,7 +178,7 @@ export default function App() {
   }, [disconnect]);
 
   const onPermissionDenied = useCallback(() => {
-    setMicError("The microphone is blocked. Allow it in your browser's site settings, then tap the light.");
+    setMicError("The microphone is blocked. Allow it in your browser's site settings, then tap the orb.");
     setMode("idle");
   }, []);
 
@@ -261,6 +261,7 @@ export default function App() {
     if (kind) applyTermination(kind);
   }, [partialTranscript, mode, applyTermination]);
 
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
   const openSheet = useCallback((screen: SheetScreen) => { setSheetScreen(screen); setSheetOpen(true); }, []);
 
   // ── Tapping the presence ────────────────────────────────────────
@@ -341,7 +342,7 @@ export default function App() {
   let action: { label: string; onClick: () => void } | null = null;
   if (!bootChecking && !lastAgent && !partialTranscript) {
     if (!sessionVerified && sessionStatus !== "offline") {
-      headline = "Sign in to bring your assistant online.";
+      headline = <>Sign in to <em>start talking.</em></>;
       action = { label: "Sign in", onClick: () => openSheet("settings") };
     } else if (sessionStatus === "offline") {
       headline = "Waiting for the connection to come back.";
@@ -349,11 +350,11 @@ export default function App() {
       headline = "Square needs reconnecting before I can run the room.";
       action = { label: "Reconnect", onClick: () => openSheet("settings") };
     } else if (mode === "shutdown") {
-      headline = "I'm off. Tap the light to come back.";
+      headline = "I'm off. Tap the orb to come back.";
     } else if (mode === "idle") {
       headline = wakeEnabled && !isWakeWordSupported()
-        ? "Tap the light and talk. This browser can't listen for a wake phrase."
-        : "Tap the light and talk.";
+        ? "Tap the orb and talk. This browser can't listen for a wake phrase."
+        : "Tap the orb and talk.";
     } else if (mode === "wake_word") {
       headline = <>Say <em>{phrase}</em> whenever you need me.</>;
     } else if (mode === "command" && agentState === "listening") {
@@ -366,7 +367,8 @@ export default function App() {
 
   return (
     <div className={`surface is-${state}`}>
-      <div className="surface-top"><a className="surface-brand" href="/assistants">VoyceLab</a><header className="status" aria-live="polite">
+      <Horizon />
+      <div className="surface-top"><a className="surface-brand" href="/assistants"><svg viewBox="0 0 38 34" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="3.7" strokeLinecap="round" aria-hidden="true"><path d="M3 15v5M9.4 9v16M15.8 4v26M22.2 9v16M28.6 5v15M35 9v4"/></svg>VoyceLab</a><header className="status" aria-live="polite">
         <span className="status-dot" aria-hidden="true" />
         <span className="status-text">{sessionVerified && !bootChecking ? `${name} · ${status}` : status}</span>
         {sessionUsage && sessionUsage.risk !== "ok" && (
@@ -381,13 +383,13 @@ export default function App() {
       </header></div>
 
       <main className="stage">
-        <p className="stage-name">{name}</p>
-        <Presence state={state} remoteStream={remoteStream} onTap={handleTap} label={status} />
+        {sessionVerified && <p className="stage-name">{name}</p>}
+        <Presence state={state} remoteStream={state === "listening" ? microphone : state === "speaking" ? remoteStream : null} onTap={handleTap} label={state === "speaking" ? "Interrupt assistant" : !voiceReady ? "Open settings" : live ? "End conversation" : "Start conversation"} />
 
-        <div className="words">
+        <div className={`words ${!lastAgent && !partialTranscript ? "intro" : ""}`}>
           {lastUser && live && <p className="heard">{lastUser}</p>}
           {partialTranscript && <p className="heard partial">{partialTranscript}</p>}
-          {lastAgent ? <p className="said">{lastAgent}</p> : headline && <p className="said">{headline}</p>}
+          {lastAgent ? <p className="said" key={lastAgent}>{lastAgent}</p> : headline && <p className="said" key={status}>{headline}</p>}
           {action && (
             <button type="button" className="btn primary" onClick={action.onClick}>{action.label}</button>
           )}
@@ -420,22 +422,24 @@ export default function App() {
           </ol>
         )}
         <div className="foot-row">
+          {voiceReady && <>
           <button type="button" className="foot-action" onClick={() => openSheet(assistantKind === "venue" ? "ticket" : "settings")}>
             <ReceiptText />{assistantKind === "venue" ? (itemCount > 0 ? `${itemCount} items · $${total.toFixed(2)}` : "Your ticket") : "Workspace"}
           </button>
           <button type="button" className="foot-action" disabled={bootChecking || agentState === "connecting"} onClick={() => { if (live) onShutdown(); else void handleTap(); }}>
             {live ? <CircleStop /> : <Mic />}{live ? "End conversation" : "Talk now"}
           </button>
+          </>}
           <button type="button" className="foot-action" onClick={() => openSheet("settings")}><Settings2 />Settings</button>
         </div>
-        <p className="privacy-note">{live ? "Microphone on · you can interrupt naturally" : mode === "wake_word" ? "Listening locally for your wake phrase" : "Microphone off · ready when you are"}</p>
+        <p className="privacy-note">{live ? agentState === "connecting" ? "Connecting to voice…" : agentState === "error" ? "Voice connection interrupted" : "Microphone on · you can interrupt naturally" : mode === "wake_word" ? "Listening locally for your wake phrase" : "Microphone off · ready when you are"}</p>
       </footer>
 
       <Sheet
         open={sheetOpen}
         screen={sheetScreen}
         onScreen={setSheetScreen}
-        onClose={() => setSheetOpen(false)}
+        onClose={closeSheet}
         screenWakeStatus={wakeLockStatus}
       />
     </div>
