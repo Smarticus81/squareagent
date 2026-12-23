@@ -14,6 +14,10 @@ export class RelayPlayback {
     private readonly meter: MediaStreamAudioDestinationNode,
   ) {}
 
+  get discarding() {
+    return this.discard;
+  }
+
   get remainingSeconds() {
     return Math.max(0, this.nextTime - this.context.currentTime);
   }

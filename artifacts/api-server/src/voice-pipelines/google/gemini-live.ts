@@ -312,15 +312,16 @@ export interface GeminiSetupOptions {
   /** Output voice (for native audio). Optional — Gemini uses defaults. */
   voiceName?: string;
   noiseMode?: NoiseMode;
+  silenceDurationMs?: number;
 }
 
-function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined): Record<string, unknown> {
+function geminiRealtimeInputConfig(noiseMode: NoiseMode | undefined, silenceDurationMs = 320): Record<string, unknown> {
   const timing =
     noiseMode === "loud"
       ? { prefixPaddingMs: 500, silenceDurationMs: 1100 }
       : noiseMode === "push_to_talk"
         ? { prefixPaddingMs: 150, silenceDurationMs: 500 }
-        : { prefixPaddingMs: 240, silenceDurationMs: 320 };
+        : { prefixPaddingMs: 240, silenceDurationMs };
 
   return {
     automaticActivityDetection: {
@@ -365,7 +366,7 @@ export function buildGeminiLiveSetupMessage(opts: GeminiSetupOptions): Record<st
     generationConfig,
     systemInstruction: geminiSystemInstruction(opts.instructions),
     ...(opts.tools.length ? { tools: toolDefinitionsToGeminiTools(opts.tools) } : {}),
-    realtimeInputConfig: geminiRealtimeInputConfig(opts.noiseMode),
+    realtimeInputConfig: geminiRealtimeInputConfig(opts.noiseMode, opts.silenceDurationMs),
     // The Live WebSocket AudioTranscriptionConfig currently has no fields.
     // Keep languageCodes in VoyceLab config/handshake for future provider
     // support, but do not send them here or Gemini closes setup as invalid.

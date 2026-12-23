@@ -285,7 +285,8 @@ All paid plans enforce a **1.5× overage hard cap** (returns HTTP 402 past the c
 - `POST /api/realtime/tools` — execute a tool call (accepts `orderHandlingMode` override)
 - `POST /api/realtime/session/:id/heartbeat` — voice-minute metering heartbeat
 - `POST /api/realtime/session/:id/end` — finalize metering
-- `POST /api/realtime/demo-bar-session` / `demo-bar-tools` — public mock-bar landing demo (same code path, mock connector)
+- `WS /api/realtime/demo/gemini` — public Nova demo using Gemini Live, Aoede and an isolated practice ticket. The browser sends 20 ms mono PCM16 frames at 16 kHz and plays streamed 24 kHz replies. The server owns the API key, instructions and demo-only tools. Sessions expire after 45 seconds without a spoken input or three minutes total.
+- `POST /api/realtime/demo-bar-session` / `demo-bar-tools` — legacy WebRTC clients only.
 
 **Square**
 - `GET /api/square/oauth/authorize` · `GET /api/square/oauth/callback` · `GET /api/square/oauth/token`

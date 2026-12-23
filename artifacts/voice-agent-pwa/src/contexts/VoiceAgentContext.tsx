@@ -1,3 +1,4 @@
+import pcmCaptureUrl from "@workspace/voicelab-client/pcm-capture.js?url&no-inline";
 import { RelayPlayback } from "@workspace/voicelab-client/relay-playback";
 import { LiveProtocol, RealtimeProtocol, LiveCaptions } from "@workspace/voicelab-client/live-protocol";
 import { createLiveOffer, observeLivePlayback, closeLiveChannel } from "@workspace/voicelab-client/live-browser";
@@ -1153,7 +1154,7 @@ export function VoiceAgentProvider({ children }: { children: ReactNode }) {
     let processor: AudioWorkletNode | ScriptProcessorNode;
     try {
       if (!inputCtx.audioWorklet) throw new Error("AudioWorklet unavailable");
-      await inputCtx.audioWorklet.addModule(`${import.meta.env.BASE_URL}audio/pcm-capture.js`);
+      await inputCtx.audioWorklet.addModule(pcmCaptureUrl);
       if (ws.readyState !== WebSocket.OPEN || inputCtx.state === "closed") return;
       const worklet = new AudioWorkletNode(inputCtx, "voycelab-pcm");
       worklet.port.onmessage = event => sendFrame(event.data as Float32Array);

@@ -1,3 +1,4 @@
+import { createDemoUpgrade } from "./gemini-demo";
 import { GEMINI_LIVE_MODEL } from "../lib/voice-models";
 import { resolveVoicePipelineProvider } from "@workspace/voicelab-core/voice-pipeline";
 /**
@@ -652,10 +653,15 @@ function awaitCatalog(ready: Promise<unknown>): Promise<unknown> {
 
 export function attachWebSocketRelay(server: Server): void {
   const wss = new WebSocketServer({ noServer: true });
+  const upgradeDemo = createDemoUpgrade(activeRelaySockets);
 
   server.on("upgrade", async (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
+    if (url.pathname === "/api/realtime/demo/gemini" && !relayDraining) {
+      upgradeDemo(req, socket, head);
+      return;
+    }
     const kind = relayKindForPath(url.pathname);
     if (!kind) { socket.destroy(); return; }
 
@@ -1090,7 +1096,7 @@ export function attachWebSocketRelay(server: Server): void {
     });
   });
 
-  relayLog.info({ paths: ["/api/realtime", "/api/realtime/gemini", "/api/realtime/xai"] }, "websocket relay attached");
+  relayLog.info({ paths: ["/api/realtime", "/api/realtime/demo/gemini", "/api/realtime/gemini", "/api/realtime/xai"] }, "websocket relay attached");
 }
 
 // -- Gemini Live relay (BidiGenerateContent over WebSocket) ---

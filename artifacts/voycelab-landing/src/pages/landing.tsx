@@ -57,8 +57,6 @@ export default function Landing() {
   const [offscreen, setOffscreen] = useState(false);
   const startRef = useRef<HTMLButtonElement>(null);
   const stopRef = useRef<HTMLButtonElement>(null);
-  const lastAgent = [...demo.conversation].reverse().find(m => m.role === "agent")?.content;
-  const lastUser = [...demo.conversation].reverse().find(m => m.role === "user")?.content;
   useEffect(() => {
     if (window.location.hash === "#how-it-works") document.getElementById("how-it-works")?.scrollIntoView();
   }, []);
@@ -72,7 +70,6 @@ export default function Landing() {
 
   function begin() {
     tide.stop();
-    demo.clearConversation();
     setShowDemo(true);
     void demo.connect();
   }
@@ -84,7 +81,7 @@ export default function Landing() {
     setEnding(false);
     requestAnimationFrame(() => startRef.current?.focus({preventScroll:true}));
   }
-  const status = {idle:"Conversation ended", connecting:"Connecting…", speaking:"Nova is speaking", listening:"I’m listening.", thinking:"One moment…", error:"Let’s try again."}[demo.agentState];
+  const status = {idle:"Conversation ended", connecting:"Connecting…", speaking:"Nova is speaking", listening:"I’m listening.", error:"Let’s try again."}[demo.agentState];
   return (
     <div className="vl-landing">
       <section className={`tidal-hero ${showDemo ? "demo-open" : ""}`} data-light={lights[light]} aria-labelledby="hero-title">
@@ -101,9 +98,9 @@ export default function Landing() {
           </div> : <div className="tidal-copy demo-copy" key="demo">
             <p className="tide-cap"><i/>Nova · Demo bar</p>
             <h1 id="hero-title" role="status">{status}</h1>
-            {demo.error ? <p role="alert" className="tidal-sub">{/permission|microphone|device|mediaDevices|notallowed/i.test(demo.error) ? "Allow microphone access in your browser to talk to Nova." : "Voice is unavailable right now. Try again or explore an example below."}</p> :
+            {demo.error ? <p role="alert" className="tidal-sub">{demo.error}</p> :
               <div aria-live="polite" className="demo-transcript">
-                <p>{demo.partialTranscript || lastUser}</p><p>{lastAgent || "Try saying “Two Old Fashioneds, please.”"}</p>
+                <p>{demo.input}</p><p>{demo.reply || (!demo.input && demo.agentState === "listening" && "Try saying “Two Old Fashioneds, please.”")}</p>
               </div>}
             {demo.order.length > 0 && <div className="demo-items">
               {demo.order.map(item => <div key={item.name} className="lx-ticket-row"><span>{item.quantity} × {item.name}</span><span>${(item.price * item.quantity).toFixed(2)}</span></div>)}
