@@ -372,6 +372,11 @@ async function smokeLoadedProvider(cdp, provider, label) {
     `document.body.innerText.toLowerCase().includes(${JSON.stringify(assistantName.toLowerCase())})`,
     `${provider} assistant profile`,
   );
+  await waitFor(
+    cdp,
+    "document.querySelectorAll('.vl-service img').length === 3 && [...document.querySelectorAll('.vl-service img')].every(i => i.naturalWidth > 0)",
+    `${provider} idle integration marks`,
+  );
   await evaluate(cdp, "document.querySelector('.tidal-orb').click()");
   await waitFor(
     cdp,
@@ -379,6 +384,9 @@ async function smokeLoadedProvider(cdp, provider, label) {
     `${provider} relay websocket`,
   );
   await waitFor(cdp, "window.__voiceSmoke.sentMessages.some(m=>m.data.includes('input_audio_buffer.append'))", "real mic capture");
+  if (await evaluate(cdp, "Boolean(document.querySelector('.vl-integrations'))")) {
+    throw new Error("Integration marks must leave the screen during a conversation");
+  }
   if (provider === "gemini") {
     await evaluate(cdp, "window.__voiceSmoke.speak()");
     await waitFor(cdp, "window.__voiceSmoke.level()>0.1", "queued assistant audio");

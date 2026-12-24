@@ -147,6 +147,8 @@ details.vl-panel[open] > :not(summary) { animation:vl-rise .42s var(--settle); }
 details.vl-panel > summary > span:last-child { transition:transform .45s var(--settle); }
 
 .tidal-hero { position:relative; isolation:isolate; display:grid; grid-template-rows:1fr auto; min-height:max(690px,100svh); padding:92px 0 28px; overflow:hidden; }
+.tidal-hero:not(.demo-open) { grid-template-rows: 1fr auto auto; }
+.tidal-hero:not(.demo-open) .tidal-stage { padding-bottom: 0; }
 .tidal-stage { display:grid; align-items:center; grid-template-columns:51% 49%; width:min(82%,1370px); margin:0 auto; padding-bottom:8svh; }
 .tidal-copy { z-index:1; position:relative; animation:tide-in .8s var(--settle); }
 .tide-cap { display:flex;align-items:center;gap:12px; text-transform:uppercase; letter-spacing:.17em; font-size:11px; font-weight:600; }
@@ -251,6 +253,19 @@ details.vl-panel > summary > span:last-child { transition:transform .45s var(--s
   .demo-copy h1 { font-size:40px; }
   .tour-end { padding:44px 24px 80px; }
   .tour-choices button { gap:12px; }
+}
+@media(max-width:760px) and (max-height:750px) {
+  .tidal-hero:not(.demo-open) { padding-top:70px; }
+  .tidal-hero:not(.demo-open) .tidal-stage { gap:10px; }
+  .tidal-hero:not(.demo-open) .tidal-orb { --orb-size:min(50vw,23svh); }
+  .tidal-copy:not(.demo-copy) h1 { font-size:min(13.2vw,7.2svh); margin:10px 0; }
+  .tidal-copy:not(.demo-copy) .tidal-sub { font-size:14px; line-height:1.4; }
+  .tidal-copy:not(.demo-copy) .tidal-actions { margin-top:14px; }
+}
+@media(max-width:760px) and (max-height:605px) {
+  .tidal-hero:not(.demo-open) .tidal-orb { --orb-size:19svh; }
+  .tidal-copy:not(.demo-copy) .tide-cap { display:none; }
+  .tidal-hero:not(.demo-open) .tidal-stage { gap:0; }
 }
 @media(max-width:350px) { .tidal-actions { gap:6px; } .tidal-copy { padding-inline:10px; } }
 

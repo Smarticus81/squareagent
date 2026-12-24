@@ -239,10 +239,11 @@ function dashboardUrl(path: string): string {
 
 function voiceEngineLabel(provider?: string): string {
   switch (provider) {
-    case "openai_realtime_webrtc": return "OpenAI, direct";
+    case "openai_realtime_webrtc": return "OpenAI GPT-Live";
+    case "openai_realtime_native": return "OpenAI Realtime";
     case "openai_realtime_server_ws": return "OpenAI, relayed";
-    case "google_gemini_3_1_flash_live": return "Gemini 3.1 Flash Live";
-    case "google_gemini_2_5_flash_native_audio": return "Gemini 2.5 Native Audio";
+    case "google_gemini_3_1_flash_live":
+    case "google_gemini_2_5_flash_native_audio": return "Google Gemini Live";
     case "xai_grok_realtime_ws": return "Grok Voice";
     case "browser_speech_api_fallback": return "Browser speech";
     case "push_to_talk_text_fallback": return "Push to talk";

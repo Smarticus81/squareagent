@@ -16,13 +16,19 @@
     "./voice-prefs": "./src/voice-prefs.ts",
     "./presence-meter": "./src/presence-meter.ts",
     "./scene": "./src/scene.ts",
+    "./service-marks": "./src/service-marks.tsx",
     "./scene.css": "./src/scene.css"
   },
   "scripts": {
     "typecheck": "tsc --build",
     "test": "vitest run"
   },
+  "peerDependencies": {
+    "react": ">=19"
+  },
   "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
     "@types/node": "catalog:",
     "vitest": "^2.1.9"
   }

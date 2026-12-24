@@ -1,3 +1,4 @@
+import { ServiceMarks } from "@workspace/voicelab-client/service-marks";
 import { Settings2, ReceiptText, Mic, CircleStop } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVoiceAgent, type AgentState, type OrderCommand } from "@/contexts/VoiceAgentContext";
@@ -414,6 +415,7 @@ export default function App() {
       </main>
 
       <footer className="foot">
+        {!live && !pendingConfirmation && !activity.length && <ServiceMarks />}
         {activity.length > 0 && (
           <ol className="ledger" aria-label="Recent actions">
             {activity.map((a) => (

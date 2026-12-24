@@ -1,3 +1,4 @@
+import { ServiceMarks } from "@workspace/voicelab-client/service-marks";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight, AudioLines, Mic, Play, Square, Volume2, VolumeX, X } from "lucide-react";
@@ -119,6 +120,7 @@ export default function Landing() {
               onClick={!demo.isLive ? begin : demo.agentState === "speaking" ? demo.interrupt : end} />
           </div>
         </div>
+        {!showDemo && <ServiceMarks />}
         <div className="tidal-foot">
           <button className="sound-switch" onClick={tide.toggle} aria-pressed={tide.playing} disabled={showDemo} aria-label="Ambient sound">
             {tide.playing ? <Volume2 size={17}/> : <VolumeX size={17}/>} Sound {tide.playing ? "on" : "off"}

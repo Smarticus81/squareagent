@@ -508,3 +508,16 @@ em { font-style: normal; color: var(--ink); }
   .stepper button,.line-remove { min-width:34px; }
 }
 @media(max-height:680px) { .stage { gap:18px; padding:20px 0; } .intro .said { font-size:26px; } .foot { padding-top:0; } }
+
+.foot .vl-integrations-label { display:none; }
+.foot:has(.vl-integrations) { padding-top:0; }
+@media(max-height:800px) {
+  .surface:has(.vl-integrations) { --presence:min(52vw,30svh); }
+  .surface:has(.vl-integrations) .stage { padding-top:16px; gap:18px; }
+}
+@media(max-height:680px) {
+  .surface:has(.vl-integrations) { --presence:min(48vw,24svh); }
+  .foot:has(.vl-integrations) { padding-bottom:0; gap:4px; }
+  .foot:has(.vl-integrations) .privacy-note { margin-top:6px; }
+}
+.surface:has(.vl-integrations) .stage { padding-bottom:0; }
